@@ -3,42 +3,42 @@
 ## 1. Các thay đổi đã thực hiện
 
 ### `CMP-01`: Entropy Sampler & Multi-level `flate` Pool
-* [entropy.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/compress/entropy.go): `EntropyEstimate(data []byte) float64` ước lượng Shannon entropy với `stride = 4`, mảng tần suất `[256]uint32` trên stack (`0 allocs/op`).
-* [entropy_test.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/compress/entropy_test.go): Unit tests cho Pure Text, JSON/Log, Random, All-Zeros, Single-Byte, Empty, Compressed stream và `BenchmarkEntropyEstimate`.
-* [level_pool.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/compress/level_pool.go): `NewLevelPool()` và `(*LevelPool).CompressTo(dst, src, level)` quản lý 3 `sync.Pool` tách biệt (`flate.HuffmanOnly`, `flate.BestSpeed`, `flate.DefaultCompression`).
-* [level_pool_test.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/compress/level_pool_test.go): Round-trip với `DecompressTo`, tái sử dụng buffer, `TestLevelPool_ConcurrentAccess`, và `BenchmarkLevelPoolCompress`.
-* [CMP-01_Entropy_Sampler_Design.md](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/docs/CMP-01_Entropy_Sampler_Design.md): Tài liệu thiết kế ngắn.
+* [entropy.go](../../croc-main/src/compress/entropy.go): `EntropyEstimate(data []byte) float64` ước lượng Shannon entropy với `stride = 4`, mảng tần suất `[256]uint32` trên stack (`0 allocs/op`).
+* [entropy_test.go](../../croc-main/src/compress/entropy_test.go): Unit tests cho Pure Text, JSON/Log, Random, All-Zeros, Single-Byte, Empty, Compressed stream và `BenchmarkEntropyEstimate`.
+* [level_pool.go](../../croc-main/src/compress/level_pool.go): `NewLevelPool()` và `(*LevelPool).CompressTo(dst, src, level)` quản lý 3 `sync.Pool` tách biệt (`flate.HuffmanOnly`, `flate.BestSpeed`, `flate.DefaultCompression`).
+* [level_pool_test.go](../../croc-main/src/compress/level_pool_test.go): Round-trip với `DecompressTo`, tái sử dụng buffer, `TestLevelPool_ConcurrentAccess`, và `BenchmarkLevelPoolCompress`.
+* [CMP-01_Entropy_Sampler_Design.md](../../croc-main/src/docs/CMP-01_Entropy_Sampler_Design.md): Tài liệu thiết kế ngắn.
 
 ### `CMP-02`: Quyết định Bỏ nén theo từng Chunk
-* [adaptive.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/compress/adaptive.go):
+* [adaptive.go](../../croc-main/src/compress/adaptive.go):
   * Hằng số `CodecRaw (0x00)`, `CodecFlate (0x01)`, `EntropySkipThreshold = 7.5`, `MinCompressionSaving = 0.96`.
   * `ShouldSkipCompression(data []byte) bool` (fast path).
   * `AdaptiveCompressChunk(pool *LevelPool, dst, src []byte, level int) ChunkResult`: bỏ nén ngay nếu `entropy > 7.5` hoặc `len(src) == 0`; nếu thử nén mà `len(compressed) >= 0.96 * len(src)` thì trả về `CodecRaw` (zero-copy `src`) để Receiver không tốn CPU giải nén vô ích.
-* [adaptive_test.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/compress/adaptive_test.go): Unit tests cho Pure Text, JSON/Log, Pre-compressed (`croc.go` nén level 6), Random, Skip Ratio (> 99% trên 1000 random chunks), Marginal Compression (ngưỡng 0.96), Empty, `TestShouldSkipCompression`, và `BenchmarkAdaptiveCompressChunk`.
+* [adaptive_test.go](../../croc-main/src/compress/adaptive_test.go): Unit tests cho Pure Text, JSON/Log, Pre-compressed (`croc.go` nén level 6), Random, Skip Ratio (> 99% trên 1000 random chunks), Marginal Compression (ngưỡng 0.96), Empty, `TestShouldSkipCompression`, và `BenchmarkAdaptiveCompressChunk`.
 
 ### `CMP-03`: `AdaptiveController` (CPU vs Network Bottleneck + Hysteresis)
-* [controller.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/compress/controller.go):
+* [controller.go](../../croc-main/src/compress/controller.go):
   * `AdaptiveController` thread-safe (`sync.Mutex`), khởi tạo ở `flate.BestSpeed` (`1`) với prior trung tính `1ms`.
   * `RecordChunk(compressDur, netSendDur time.Duration)`: cập nhật EWMA (`α = 0.3`), tính `cpuRatio = ewmaCompress / (ewmaCompress + ewmaNet)`.
   * Hạ 1 bậc (`DefaultCompression` -> `BestSpeed` -> `HuffmanOnly`) khi `cpuRatio > 0.45` đủ 5 lần liên tiếp (`hystThreshold = 5`); nâng 1 bậc khi `cpuRatio < 0.15` đủ 5 lần liên tiếp; dead zone `[0.15, 0.45]` reset bộ đếm hysteresis.
   * `RecommendLevel() int`: trả mức nén flate khuyến nghị cho chunk kế tiếp.
-* [controller_test.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/compress/controller_test.go): 7 unit tests (`InitialState`, `SlowNetwork` gồm mô phỏng 1 Mbps, `FastNetwork` gồm mô phỏng 1 Gbps và kiểm tra bước từng bậc, `Stable`, `Hysteresis`, `Oscillation`, `ConcurrentAccess`) và `BenchmarkControllerRecordChunk`.
-* [01_Nam_CMP_Adaptive_Compression.md](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/docs/01_Nam_CMP_Adaptive_Compression.md): Đã đánh dấu hoàn thành `[x]` cho `CMP-01` → `CMP-05`.
+* [controller_test.go](../../croc-main/src/compress/controller_test.go): 7 unit tests (`InitialState`, `SlowNetwork` gồm mô phỏng 1 Mbps, `FastNetwork` gồm mô phỏng 1 Gbps và kiểm tra bước từng bậc, `Stable`, `Hysteresis`, `Oscillation`, `ConcurrentAccess`) và `BenchmarkControllerRecordChunk`.
+* [01_Nam_CMP_Adaptive_Compression.md](../../docs/01_Nam_CMP_Adaptive_Compression.md): Đã đánh dấu hoàn thành `[x]` cho `CMP-01` → `CMP-05`.
 
 ### `CMP-04`: Tích hợp Per-Chunk Framing vào `sendData` / `receiveData`
 * Merge `origin/feat/sch-workstealing` (`7b08f19`, gồm `INT-01..03` và `SCH-01..05`) vào `feat/cmp-adaptive`.
-* [tailcat_negotiation.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/croc/tailcat_negotiation.go): Quảng bá `message.FeatureAdaptiveChunkCompressV1` (`adaptive-chunk-compress-v1`) trong `pakeFeatures()`.
-* [upgrade_options.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/croc/upgrade_options.go): `initAdaptiveCompress()` và `useAdaptiveCompress()` khởi tạo và kiểm tra điều kiện kích hoạt `LevelPool` + `AdaptiveController` dùng chung cho mọi worker.
-* [croc.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/croc/croc.go):
+* [tailcat_negotiation.go](../../croc-main/src/croc/tailcat_negotiation.go): Quảng bá `message.FeatureAdaptiveChunkCompressV1` (`adaptive-chunk-compress-v1`) trong `pakeFeatures()`.
+* [upgrade_options.go](../../croc-main/src/croc/upgrade_options.go): `initAdaptiveCompress()` và `useAdaptiveCompress()` khởi tạo và kiểm tra điều kiện kích hoạt `LevelPool` + `AdaptiveController` dùng chung cho mọi worker.
+* [croc.go](../../croc-main/src/croc/croc.go):
   * `sendData`: Nén thích ứng từng chunk (ngoại trừ small-file bundle `queue.progress != nil`), đóng gói `[1B CodecHeader][8B Offset LE][Payload]`, ghi `telemetry.ChunkCompress` (`Level = 0` khi `CodecRaw`), và feed `(compressDur, netSendDuration)` cho `AdaptiveController`.
   * `receiveData`: Giải mã `1B CodecHeader` (`CodecRaw` bỏ qua `DecompressTo`, `CodecFlate` giải nén `chunkData`), giữ nguyên nhánh legacy cho peer cũ hoặc `--no-compress`.
-* [adaptive_compress_test.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/croc/adaptive_compress_test.go): `TestAdaptiveCompressFeatureNegotiation`, `TestAdaptiveCompressLiveMixedFileAndTelemetry` (truyền live qua relay file hỗn hợp 320 KiB text + 192 KiB random trên 2 workers, kiểm tra SHA-256 100% và `chunk_compress` JSONL), `TestAdaptiveCompressBackwardCompatibility`.
-* [CMP-04_Adaptive_Integration_Design.md](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/docs/CMP-04_Adaptive_Integration_Design.md): Tài liệu thiết kế tích hợp.
+* [adaptive_compress_test.go](../../croc-main/src/croc/adaptive_compress_test.go): `TestAdaptiveCompressFeatureNegotiation`, `TestAdaptiveCompressLiveMixedFileAndTelemetry` (truyền live qua relay file hỗn hợp 320 KiB text + 192 KiB random trên 2 workers, kiểm tra SHA-256 100% và `chunk_compress` JSONL), `TestAdaptiveCompressBackwardCompatibility`.
+* [CMP-04_Adaptive_Integration_Design.md](../../croc-main/src/docs/CMP-04_Adaptive_Integration_Design.md): Tài liệu thiết kế tích hợp.
 
 ### `CMP-05`: Tối ưu Bộ nhớ (Zero-alloc Hot Path) & Kiểm thử Race
-* [level_pool.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/compress/level_pool.go): Pool struct `pooledWriter{writer, buf sliceWriter}` thay cho `bytes.NewBuffer(dst[:0])` mỗi chunk, đạt `0 allocs/op` khi pool đã warm và `dst` đủ capacity.
-* [croc.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/croc/croc.go): `sendData` dùng buffer `1+8+chunkSize`; nhánh `CodecRaw` ghi header tại byte `0` và mã hóa thẳng `payload[:9+n]` (zero-copy, không qua `adaptiveFrame`).
-* [zero_alloc_test.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/compress/zero_alloc_test.go), [race_detect_on_test.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/compress/race_detect_on_test.go), [race_detect_off_test.go](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/croc-main/src/compress/race_detect_off_test.go):
+* [level_pool.go](../../croc-main/src/compress/level_pool.go): Pool struct `pooledWriter{writer, buf sliceWriter}` thay cho `bytes.NewBuffer(dst[:0])` mỗi chunk, đạt `0 allocs/op` khi pool đã warm và `dst` đủ capacity.
+* [croc.go](../../croc-main/src/croc/croc.go): `sendData` dùng buffer `1+8+chunkSize`; nhánh `CodecRaw` ghi header tại byte `0` và mã hóa thẳng `payload[:9+n]` (zero-copy, không qua `adaptiveFrame`).
+* [zero_alloc_test.go](../../croc-main/src/compress/zero_alloc_test.go), [race_detect_on_test.go](../../croc-main/src/compress/race_detect_on_test.go), [race_detect_off_test.go](../../croc-main/src/compress/race_detect_off_test.go):
   * `TestZeroAllocHotPath`: Assert `0 allocs/op` qua `testing.AllocsPerRun` cho `EntropyEstimate`, `AdaptiveController`, `AdaptiveCompressChunk` (`CodecRaw` fast path và `CodecFlate` slow path), và `LevelPool.CompressTo` (cả 3 mức).
   * `TestAdaptivePipelineConcurrentRace`: Stress test 8 goroutines song song xử lý mixed payload qua toàn bộ pipeline.
   * `BenchmarkAdaptiveVsBaseline`: Benchmark đối chứng với baseline `CompressTo`.
@@ -108,9 +108,9 @@
 
 #### File đầu ra
 
-* [`docs/nam/CMP-06_Benchmark_Report.md`](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/docs/nam/CMP-06_Benchmark_Report.md): báo cáo đầy đủ (kiến trúc, methodology, bảng micro/E2E/telemetry, biểu đồ, phân tích, cross-review)
-* [`docs/nam/assets/cmp.png`](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/docs/nam/assets/cmp.png): biểu đồ throughput nhúng trong báo cáo
-* [`docs/01_Nam_CMP_Adaptive_Compression.md`](file:///d:/Ti%E1%BA%BFn%20Nam/UET/ltm/Croc_Team-2/docs/01_Nam_CMP_Adaptive_Compression.md): `[x] CMP-06` đã tick với link đến báo cáo
+* [`docs/nam/CMP-06_Benchmark_Report.md`](../../docs/nam/CMP-06_Benchmark_Report.md): báo cáo đầy đủ (kiến trúc, methodology, bảng micro/E2E/telemetry, biểu đồ, phân tích, cross-review)
+* [`docs/nam/assets/cmp.png`](../../docs/nam/assets/cmp.png): biểu đồ throughput nhúng trong báo cáo
+* [`docs/01_Nam_CMP_Adaptive_Compression.md`](../../docs/01_Nam_CMP_Adaptive_Compression.md): `[x] CMP-06` đã tick với link đến báo cáo
 
 #### Xác minh CI
 
