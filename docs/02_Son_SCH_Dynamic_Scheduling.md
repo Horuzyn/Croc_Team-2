@@ -80,27 +80,27 @@ flowchart LR
 
 ## 5. Danh sách Tasks Chi tiết của Sơn (`SCH-01` → `SCH-06`)
 
-- [ ] **`SCH-01`: Thiết kế Kiến trúc Dynamic Scheduler & Work-Stealing** *(Ngày 1)*
+- [x] **`SCH-01`: Thiết kế Kiến trúc Dynamic Scheduler & Work-Stealing** *(Ngày 1)*
   - **Mô tả kỹ thuật:** Phân tích [chunk_queue.go](../croc-main/src/croc/chunk_queue.go), thiết kế trạng thái cho từng chunk (`Pending`, `InFlight{workerID, startedAt}`, `Done`), định nghĩa interface `ChunkScheduler` gồm `Claim(workerID)`, `Complete(workerID, offset, bytes, dur)`, `Steal(workerID)` và `ReenqueueRanges(ranges []int64)`.
   - **Phụ thuộc:** Nhận spec CLI flag & telemetry từ **Đức (`INT-01`)**; thống nhất chữ ký `ReenqueueRanges` với **Long (`MRK-01`)**.
   - **Tiêu chí hoàn thành (DoD):** Chốt xong thiết kế interface và đảm bảo không giữ lock `mu` khi thực hiện network/disk I/O.
 
-- [ ] **`SCH-02`: Cài đặt Bộ đo Thông lượng từng luồng TCP (`StreamTracker`)** *(Ngày 2)*
+- [x] **`SCH-02`: Cài đặt Bộ đo Thông lượng từng luồng TCP (`StreamTracker`)** *(Ngày 2)*
   - **Mô tả kỹ thuật:** Trong `src/croc/stream_metrics.go`, theo dõi EWMA throughput (`bytes/sec`) và độ trễ trung bình mỗi chunk của từng `workerID`; phân loại luồng `Fast`, `Normal`, `Slow` so với trung vị toàn pool; ghi telemetry JSONL định kỳ (mỗi 200 ms).
   - **Phụ thuộc:** Sử dụng `telemetry.Sink` từ **Đức (`INT-01`)**.
   - **Tiêu chí hoàn thành (DoD):** Unit test `stream_metrics_test.go` phát hiện chính xác một luồng suy giảm tốc độ > 50% trong vòng < 1 giây.
 
-- [ ] **`SCH-03`: Cài đặt Hàng đợi Động & Cơ chế Work-Stealing** *(Ngày 2)*
+- [x] **`SCH-03`: Cài đặt Hàng đợi Động & Cơ chế Work-Stealing** *(Ngày 2)*
   - **Mô tả kỹ thuật:** Trong `src/croc/chunk_scheduler.go`: luồng `Fast` nhận chunk liên tục không trễ; luồng `Slow` chịu pacing/cooldown giảm tải. Khi hàng đợi `Pending` cạn hoặc một chunk `InFlight` vượt ngưỡng (`elapsed > 3 * median_chunk_time`), luồng `Fast` được phép **steal** chunk đó để gửi song song mà không hủy socket cũ.
   - **Phụ thuộc:** Độc lập với mạng thực qua mock worker tests.
   - **Tiêu chí hoàn thành (DoD):** Unit test `chunk_scheduler_test.go` với 4 worker (1 worker chậm 10×): tổng thời gian giảm rõ rệt, mọi chunk hoàn tất đúng, không deadlock hay livelock.
 
-- [ ] **`SCH-04`: Tích hợp Scheduler vào `sendData` & Mở API `ReenqueueRanges`** *(Ngày 3)*
+- [x] **`SCH-04`: Tích hợp Scheduler vào `sendData` & Mở API `ReenqueueRanges`** *(Ngày 3)*
   - **Mô tả kỹ thuật:** Gắn `adaptiveChunkQueue` vào `startSenderUnit` / `sendData` trong [croc.go](../croc-main/src/croc/croc.go#L3938-L4035) khi dùng `--sched dynamic`; chuyển `netSendDuration` cho **Nam (`CMP-03`)**; triển khai `ReenqueueRanges(ranges []int64)` thread-safe cho **Long (`MRK-05`)**.
   - **Phụ thuộc:** Phối hợp **Nam (`CMP-04`)** tại `sendData`; mở đường cho **Long (`MRK-05`)**.
   - **Tiêu chí hoàn thành (DoD):** Truyền file 100–800 MB qua 4–8 luồng TCP ổn định; cờ `--sched static` chạy lại đúng hành vi cũ để benchmark A/B.
 
-- [ ] **`SCH-05`: Xử lý Idempotent Receive & Test Bóp băng thông 1 Luồng** *(Ngày 4)*
+- [x] **`SCH-05`: Xử lý Idempotent Receive & Test Bóp băng thông 1 Luồng** *(Ngày 4)*
   - **Mô tả kỹ thuật:** Vì work-stealing có thể gửi lặp 1 chunk từ 2 luồng khác nhau, bổ sung bitmap/set đánh dấu `offset` đã nhận trong `receiveData` để ghi đè an toàn và **không cộng đúp** `TotalReceived` / `ChunkCount`. Viết `dynamic_sched_test.go` kiểm thử bóp băng thông 1 luồng xuống 512 KB/s.
   - **Phụ thuộc:** Phối hợp **Long (`MRK-04`)** ở luồng nhận và **Đức (`INT-03`)** cho script `tc`.
   - **Tiêu chí hoàn thành (DoD):** Khi 1 luồng bị bóp tốc độ, các luồng nhanh gánh > 85% tổng lượng chunk và loại bỏ hiện tượng chờ luồng chậm ở cuối file.

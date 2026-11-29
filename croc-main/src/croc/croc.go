@@ -268,7 +268,18 @@ type Client struct {
 	reconnectVersion           int
 	peerReconnectVersion       int
 	peerPerFileCompression     bool
+	peerDynamicChunkSched      bool
 	metrics                    telemetry.Sink // never nil after New
+	debugThrottleWorkerID      int
+	debugWorkerLimiter         *rate.Limiter
+	lastNetSendNs              atomic.Int64
+	netSendObserverMu          sync.RWMutex
+	netSendObserver            func(time.Duration)
+	lastWorkerChunks           map[int]int
+	inflightReceiveChunks      pagedChunkBitset
+	receivedChunks             pagedChunkBitset
+	recvDataPackets            int64
+	recvDrainNotify            chan struct{}
 	peerInlineMetadata         bool
 	peerProgressiveHash        bool
 	peerChunkedFileInfo        bool
@@ -790,6 +801,7 @@ func (c *Client) resetForReconnectAttempt(attempt int) error {
 	c.pakeKeys = pakekey.Keys{}
 	c.pakeConfirmationPending = false
 	c.peerPerFileCompression = false
+	c.peerDynamicChunkSched = false
 	c.peerInlineMetadata = false
 	c.peerProgressiveHash = false
 	c.peerChunkedFileInfo = false
@@ -1844,6 +1856,7 @@ func (c *Client) receiverReconnectRelayAttempt(attempt int) error {
 func (c *Client) Send(filesInfo []FileInfo, emptyFoldersToTransfer []FileInfo, totalNumberFolders int) (err error) {
 	defer func() { err = c.redactError(err) }()
 	defer c.closeMetrics()
+	defer c.joinSenderUnit()
 	go c.stop.done()
 	defer c.stop.Cancel()
 	defer c.closeTailcatBundle()
@@ -2848,6 +2861,7 @@ func (c *Client) processMessagePake(m message.Message, attempt *transferAttemptS
 	c.peerChunkedFileInfo = supportsFeature(m.Features, chunkedFileInfoFeature)
 	c.peerStagedTransport = supportsFeature(m.Features, stagedTransportFeature)
 	c.peerImplicitTailcatReady = supportsFeature(m.Features, implicitTailcatReadyFeature)
+	c.peerDynamicChunkSched = supportsFeature(m.Features, message.FeatureDynamicChunkSchedV1)
 	c.bundles.peerHandshake = supportsFeature(m.Features, bundle.Feature)
 	c.bundles.peerNative = c.bundles.peerHandshake && supportsFeature(m.Features, bundle.NativeFeature)
 	if c.pakeConfirmationPending || c.Key != nil {
@@ -3255,6 +3269,7 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 			}
 		}
 	case message.TypeCloseSender:
+		sentPackets := c.joinSenderUnit()
 		c.finishProgress()
 		log.Debug("close-sender received...")
 		c.updateLifecycle(func(state *transferLifecycle) {
@@ -3263,13 +3278,19 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 		})
 		log.Debug("sending close-recipient")
 		err = message.Send(c.connection(0), c.Key, message.Message{
-			Type: message.TypeCloseRecipient,
+			Type:  message.TypeCloseRecipient,
+			Bytes: encodeSentPacketsPayload(sentPackets, c.effectiveSchedMode() == SchedModeDynamic),
 		})
 	case message.TypeCloseRecipient:
-		c.updateLifecycle(func(state *transferLifecycle) {
-			state.FileTransferred = false
-			state.RecipientRequested = false
-		})
+		if sentPackets, ok := decodeSentPacketsPayload(m.Bytes); ok {
+			err = c.waitForReceivePacketDrain(attempt, sentPackets)
+		}
+		if err == nil {
+			c.updateLifecycle(func(state *transferLifecycle) {
+				state.FileTransferred = false
+				state.RecipientRequested = false
+			})
+		}
 	}
 	if err != nil {
 		log.Debugf("got error from processing message: %v", c.redactError(err))
@@ -3369,6 +3390,12 @@ func (c *Client) recipientInitializeFile() (err error) {
 		os.O_RDWR, 0o666)
 	var truncate bool // default false
 	c.CurrentFileChunkRanges = []int64{}
+	c.inflightReceiveChunks = newPagedChunkBitset(models.TCP_BUFFER_SIZE / 2)
+	c.receivedChunks = newPagedChunkBitset(models.TCP_BUFFER_SIZE / 2)
+	c.recvDataPackets = 0
+	if c.recvDrainNotify == nil {
+		c.recvDrainNotify = make(chan struct{}, 1)
+	}
 	if errOpen == nil {
 		stat, _ := c.CurrentFile.Stat()
 		truncate = stat.Size() != c.FilesToTransfer[c.FilesToTransferCurrentNum].Size
@@ -3427,6 +3454,11 @@ func (c *Client) recipientGetFileReady(finished bool) (err error) {
 	if err == nil {
 		c.TotalSent = 0
 		c.TotalChunksTransferred = 0
+		c.CurrentFileChunkCount = utils.ChunkRangesCount(
+			c.CurrentFileChunkRanges,
+			c.FilesToTransfer[c.FilesToTransferCurrentNum].Size,
+			models.TCP_BUFFER_SIZE/2,
+		)
 		c.CurrentFileIsClosed = false
 	}
 	c.receiveMutex.Unlock()
@@ -3446,11 +3478,6 @@ func (c *Client) recipientGetFileReady(finished bool) (err error) {
 		ReconnectVersion:          c.reconnectVersion,
 		Features:                  []string{perFileCompressionFeature},
 	})
-	c.CurrentFileChunkCount = utils.ChunkRangesCount(
-		c.CurrentFileChunkRanges,
-		c.FilesToTransfer[c.FilesToTransferCurrentNum].Size,
-		models.TCP_BUFFER_SIZE/2,
-	)
 
 	if !finished {
 		// setup the progressbar
@@ -3810,31 +3837,13 @@ func (c *Client) receiveData(i int, dataConn *comm.Comm, attempt *transferAttemp
 			}
 			continue
 		}
-		if c.currentFileUsesCompression() {
-			data, err = compress.DecompressTo(decompressedBuffer, data, maxDecompressedChunkSize)
-			if err != nil {
-				attempt.report(fmt.Errorf("decompress data chunk: %w", err))
-				return
-			}
-			decompressedBuffer = data
-		}
-		if len(data) < 9 || len(data) > maxDecompressedChunkSize {
-			attempt.report(fmt.Errorf("invalid data chunk size: %d", len(data)))
-			return
-		}
-
-		// get position
-		position := binary.LittleEndian.Uint64(data[:8])
-		fileSize := c.FilesToTransfer[c.FilesToTransferCurrentNum].Size
-		if err = chunkFits(fileSize, position, len(data)-8); err != nil {
-			attempt.report(fmt.Errorf("invalid data chunk bounds: %w", err))
-			return
-		}
-		positionInt64 := int64(position)
-
 		c.receiveMutex.Lock()
+		c.noteReceivedDataPacketLocked()
 		if c.CurrentFileIsClosed || c.CurrentFile == nil {
 			c.receiveMutex.Unlock()
+			if c.dynamicSchedReceiveActive() && c.ctxErr() == nil {
+				continue
+			}
 			log.Tracef("was closed %d", i)
 			return
 		}
@@ -3856,13 +3865,54 @@ func (c *Client) receiveData(i int, dataConn *comm.Comm, attempt *transferAttemp
 			}
 			return
 		}
+		useCompression := c.currentFileUsesCompression()
+		fileSize := c.FilesToTransfer[c.FilesToTransferCurrentNum].Size
 		receiveFile := c.CurrentFile
+		c.receiveMutex.Unlock()
+
+		if useCompression {
+			data, err = compress.DecompressTo(decompressedBuffer, data, maxDecompressedChunkSize)
+			if err != nil {
+				attempt.report(fmt.Errorf("decompress data chunk: %w", err))
+				return
+			}
+			decompressedBuffer = data
+		}
+		if len(data) < 9 || len(data) > maxDecompressedChunkSize {
+			attempt.report(fmt.Errorf("invalid data chunk size: %d", len(data)))
+			return
+		}
+
+		position := binary.LittleEndian.Uint64(data[:8])
+		if err = chunkFits(fileSize, position, len(data)-8); err != nil {
+			attempt.report(fmt.Errorf("invalid data chunk bounds: %w", err))
+			return
+		}
+		positionInt64 := int64(position)
+
+		c.receiveMutex.Lock()
+		if c.CurrentFileIsClosed || c.CurrentFile != receiveFile {
+			c.receiveMutex.Unlock()
+			if c.dynamicSchedReceiveActive() && c.ctxErr() == nil {
+				continue
+			}
+			return
+		}
+		if c.dynamicSchedReceiveActive() && !c.inflightReceiveChunks.Set(positionInt64) {
+			c.receiveMutex.Unlock()
+			continue
+		}
 		c.receiveMutex.Unlock()
 
 		// os.File supports concurrent WriteAt calls. Keep disk I/O outside the
 		// state lock so all relay connections can write in parallel.
 		_, err = receiveFile.WriteAt(data[8:], positionInt64)
 		if err != nil {
+			if c.dynamicSchedReceiveActive() {
+				c.receiveMutex.Lock()
+				c.inflightReceiveChunks.Clear(positionInt64)
+				c.receiveMutex.Unlock()
+			}
 			attempt.report(err)
 			return
 		}
@@ -3870,18 +3920,29 @@ func (c *Client) receiveData(i int, dataConn *comm.Comm, attempt *transferAttemp
 		c.receiveMutex.Lock()
 		if c.CurrentFileIsClosed || c.CurrentFile != receiveFile {
 			c.receiveMutex.Unlock()
+			if c.dynamicSchedReceiveActive() && c.ctxErr() == nil {
+				continue
+			}
 			return
 		}
-		c.TotalSent += int64(len(data[8:]))
-		c.TotalChunksTransferred++
-		finished := c.TotalChunksTransferred == c.CurrentFileChunkCount ||
-			c.TotalSent == c.FilesToTransfer[c.FilesToTransferCurrentNum].Size
+		firstArrival := true
+		if c.dynamicSchedReceiveActive() {
+			firstArrival = c.receivedChunks.Set(positionInt64)
+		}
+		if firstArrival {
+			c.TotalSent += int64(len(data[8:]))
+			c.TotalChunksTransferred++
+		}
+		finished := firstArrival && (c.TotalChunksTransferred == c.CurrentFileChunkCount ||
+			(len(c.CurrentFileChunkRanges) == 0 && c.TotalSent == fileSize))
 		if finished {
 			c.CurrentFileIsClosed = true
 		}
 		c.receiveMutex.Unlock()
 
-		c.addProgress(int64(len(data[8:])))
+		if firstArrival {
+			c.addProgress(int64(len(data[8:])))
+		}
 		if finished {
 			log.Debug("finished receiving!")
 			if err = receiveFile.Close(); err != nil {
@@ -3967,14 +4028,16 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 		if attempt.ctx != nil && attempt.ctx.Err() != nil {
 			return
 		}
-		readingPos, ok := queue.claim()
+		ticket, ok := queue.acquireTicket(i)
 		if !ok {
 			return
 		}
+		readingPos := ticket.Offset
 
 		n, errRead := fread.ReadAt(payload[8:], readingPos)
 		if n == 0 {
-			if attempt.ctx != nil && attempt.ctx.Err() != nil {
+			queue.releaseTicket(i, ticket)
+			if queue.isUnitFinished() || (attempt.ctx != nil && attempt.ctx.Err() != nil) {
 				return
 			}
 			if errRead == nil {
@@ -3992,10 +4055,12 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 			case <-c.stop.ctx.Done():
 				r.Cancel()
 				timer.Stop()
+				queue.releaseTicket(i, ticket)
 				return
 			case <-attempt.contextDone():
 				r.Cancel()
 				timer.Stop()
+				queue.releaseTicket(i, ticket)
 				return
 			}
 		}
@@ -4011,25 +4076,48 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 				dataToSend, err = crypt.EncryptAEADTo(encryptedBuffer, plain, c.dataAEAD)
 			}
 			if err != nil {
+				queue.releaseTicket(i, ticket)
 				attempt.report(err)
 				return
 			}
 			encryptedBuffer = dataToSend
-			if err = dataConn.Send(dataToSend); err != nil {
-				if c.ctxErr() == nil {
+
+			if queue.tracker != nil {
+				queue.tracker.MarkSendStart(i, n)
+			}
+			sendStart := time.Now()
+			if !c.waitDebugWorkerThrottle(queue.unitCtx, attempt, i, n) {
+				if queue.tracker != nil {
+					queue.tracker.MarkSendFinish(i)
+				}
+				queue.releaseTicket(i, ticket)
+				return
+			}
+			err = dataConn.Send(dataToSend)
+			netSendDuration := time.Since(sendStart)
+			if queue.tracker != nil {
+				queue.tracker.MarkSendFinish(i)
+			}
+			if err != nil {
+				queue.releaseTicket(i, ticket)
+				if !queue.isUnitFinished() && c.ctxErr() == nil {
 					attempt.report(transferDisconnectError{err: err})
 				}
 				return
 			}
-			if queue.progress != nil {
-				queue.progress(readingPos, n)
-			} else {
-				c.addProgress(int64(n))
+			queue.recordPacketSent()
+			c.recordNetSendDuration(netSendDuration)
+
+			if queue.completeTicket(i, ticket, n, netSendDuration) {
+				if queue.progress != nil {
+					queue.progress(readingPos, n)
+				} else {
+					c.addProgress(int64(n))
+				}
+				c.mutex.Lock()
+				c.TotalSent += int64(n)
+				c.mutex.Unlock()
 			}
-			c.mutex.Lock()
-			c.TotalSent += int64(n)
-			c.mutex.Unlock()
-			queue.complete()
 		}
 
 		if errRead != nil {
@@ -4037,6 +4125,9 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 				return
 			}
 			if errRead == io.EOF {
+				if queue.scheduler != nil {
+					continue
+				}
 				break
 			}
 			attempt.report(errRead)
