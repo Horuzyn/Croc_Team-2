@@ -104,7 +104,7 @@ flowchart LR
   - **Phụ thuộc:** **Đức (`INT-01`)**; phối hợp **Sơn (`SCH-04`)** tại `sendData` và **Long (`MRK-04`)** tại `receiveData`.
   - **Tiêu chí hoàn thành (DoD):** Truyền file hỗn hợp (text ghép nối random) giữa 2 client mới và giữa client mới–cũ đều toàn vẹn SHA-256 100%.
 
-- [ ] **`CMP-05`: Tối ưu Bộ nhớ (Zero-alloc Hot Path) & Kiểm thử Race** *(Ngày 4)*
+- [x] **`CMP-05`: Tối ưu Bộ nhớ (Zero-alloc Hot Path) & Kiểm thử Race** *(Ngày 4)*
   - **Mô tả kỹ thuật:** Rà soát tái sử dụng slice (`CompressTo`, `DecompressTo`), đối chiếu `BenchmarkTransferChunkCompression` và `BenchmarkIncompressibleChunkDecision` trong [compress_test.go](../croc-main/src/compress/compress_test.go), chạy `go test -race`.
   - **Phụ thuộc:** Phối hợp **Đức (`INT-04`)** trong đợt kiểm thử tích hợp trên nhánh `dev`.
   - **Tiêu chí hoàn thành (DoD):** Không có Data Race; số lần cấp phát heap/chunk không tăng đáng kể so với baseline.

@@ -4048,7 +4048,9 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 	}()
 
 	chunkSize := int64(models.TCP_BUFFER_SIZE / 2)
-	payload := make([]byte, 8+chunkSize)
+	// Reserve 1 byte ahead of the 8-byte offset so CodecRaw frames can be sent
+	// directly in place without copying into adaptiveFrame.
+	payload := make([]byte, 1+8+chunkSize)
 	var encryptedBuffer []byte
 	var compressedBuffer []byte
 	var adaptiveFrame []byte
@@ -4066,7 +4068,7 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 		}
 		readingPos := ticket.Offset
 
-		n, errRead := fread.ReadAt(payload[8:], readingPos)
+		n, errRead := fread.ReadAt(payload[9:], readingPos)
 		if n == 0 {
 			queue.releaseTicket(i, ticket)
 			if queue.isUnitFinished() || (attempt.ctx != nil && attempt.ctx.Err() != nil) {
@@ -4097,33 +4099,38 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 			}
 		}
 		if n > 0 {
-			binary.LittleEndian.PutUint64(payload[:8], uint64(readingPos))
-			plain := payload[:8+n]
+			binary.LittleEndian.PutUint64(payload[1:9], uint64(readingPos))
+			plain := payload[1 : 9+n]
 			var dataToSend []byte
 			var err error
 			var compressDur time.Duration
 			useAdaptive := c.useAdaptiveCompress() && queue.progress == nil && queue.compressed
 			if useAdaptive {
-				chunkData := plain[8:]
+				chunkData := payload[9 : 9+n]
 				level := c.adaptiveController.RecommendLevel()
 				compressStart := time.Now()
 				res := compress.AdaptiveCompressChunk(c.adaptivePool, compressedBuffer, chunkData, level)
 				compressDur = time.Since(compressStart)
-				if res.Codec == compress.CodecFlate {
-					compressedBuffer = res.Data
-				}
 
-				frameLen := 1 + 8 + len(res.Data)
-				if cap(adaptiveFrame) < frameLen {
-					adaptiveFrame = make([]byte, frameLen)
+				var frameToEncrypt []byte
+				if res.Codec == compress.CodecRaw {
+					payload[0] = byte(compress.CodecRaw)
+					frameToEncrypt = payload[:9+n]
 				} else {
-					adaptiveFrame = adaptiveFrame[:frameLen]
+					compressedBuffer = res.Data
+					frameLen := 1 + 8 + len(res.Data)
+					if cap(adaptiveFrame) < frameLen {
+						adaptiveFrame = make([]byte, frameLen)
+					} else {
+						adaptiveFrame = adaptiveFrame[:frameLen]
+					}
+					adaptiveFrame[0] = byte(res.Codec)
+					copy(adaptiveFrame[1:9], payload[1:9])
+					copy(adaptiveFrame[9:], res.Data)
+					frameToEncrypt = adaptiveFrame
 				}
-				adaptiveFrame[0] = byte(res.Codec)
-				copy(adaptiveFrame[1:9], plain[:8])
-				copy(adaptiveFrame[9:], res.Data)
 
-				dataToSend, err = crypt.EncryptAEADTo(encryptedBuffer, adaptiveFrame, c.dataAEAD)
+				dataToSend, err = crypt.EncryptAEADTo(encryptedBuffer, frameToEncrypt, c.dataAEAD)
 				if c.metrics != nil {
 					emitLevel := level
 					if res.Codec == compress.CodecRaw {

@@ -1,7 +1,6 @@
 package compress
 
 import (
-	"bytes"
 	"compress/flate"
 	"io"
 	"sync"
@@ -9,9 +8,21 @@ import (
 	log "github.com/schollz/croc/v11/src/logger"
 )
 
+type sliceWriter []byte
+
+func (s *sliceWriter) Write(p []byte) (int, error) {
+	*s = append(*s, p...)
+	return len(p), nil
+}
+
+type pooledWriter struct {
+	writer *flate.Writer
+	buf    sliceWriter
+}
+
 // LevelPool manages separate sync.Pools of flate.Writers for three
 // compression levels, allowing adaptive chunk-level compression without
-// allocating a new writer per chunk.
+// allocating a new writer or bytes.Buffer per chunk.
 type LevelPool struct {
 	pools [3]sync.Pool
 }
@@ -45,7 +56,7 @@ func NewLevelPool() *LevelPool {
 				if err != nil {
 					panic(err)
 				}
-				return w
+				return &pooledWriter{writer: w}
 			},
 		}
 	}
@@ -53,23 +64,26 @@ func NewLevelPool() *LevelPool {
 }
 
 // CompressTo compresses src at the given level, reusing dst's backing array
-// when capacity suffices. Supported levels are flate.HuffmanOnly,
-// flate.BestSpeed, and flate.DefaultCompression (others fall back to HuffmanOnly).
+// when capacity suffices (0 heap allocations on warm pool + pre-sized dst).
+// Supported levels are flate.HuffmanOnly, flate.BestSpeed, and
+// flate.DefaultCompression (others fall back to HuffmanOnly).
 func (lp *LevelPool) CompressTo(dst, src []byte, level int) []byte {
 	pool := &lp.pools[levelIndex(level)]
-	w := pool.Get().(*flate.Writer)
-	buf := bytes.NewBuffer(dst[:0])
+	pw := pool.Get().(*pooledWriter)
 	if cap(dst) < len(src) {
-		buf.Grow(len(src) - cap(dst))
+		dst = make([]byte, 0, len(src))
 	}
-	w.Reset(buf)
-	if _, err := w.Write(src); err != nil {
+	pw.buf = dst[:0]
+	pw.writer.Reset(&pw.buf)
+	if _, err := pw.writer.Write(src); err != nil {
 		log.Debugf("level pool write: %v", err)
 	}
-	if err := w.Close(); err != nil {
+	if err := pw.writer.Close(); err != nil {
 		log.Debugf("level pool close: %v", err)
 	}
-	w.Reset(io.Discard)
-	pool.Put(w)
-	return buf.Bytes()
+	out := []byte(pw.buf)
+	pw.buf = nil
+	pw.writer.Reset(io.Discard)
+	pool.Put(pw)
+	return out
 }
