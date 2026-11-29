@@ -214,6 +214,9 @@ func (c *Client) pakeFeatures() []string {
 	if c.Options.SchedMode != SchedModeStatic {
 		features = append(features, message.FeatureDynamicChunkSchedV1)
 	}
+	if !c.Options.NoCompress && (!c.Options.IsSender || c.Options.AdaptiveCompress) {
+		features = append(features, message.FeatureAdaptiveChunkCompressV1)
+	}
 	if !c.localTailcatSupported() {
 		return features
 	}

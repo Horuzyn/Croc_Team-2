@@ -99,7 +99,7 @@ flowchart LR
   - **Phụ thuộc:** Thống nhất chữ ký hàm nhận `netSendDuration` với **Sơn (`SCH-01`)**.
   - **Tiêu chí hoàn thành (DoD):** Unit test `controller_test.go` giả lập đường truyền chậm 1 Mbps và đường truyền nhanh 1 Gbps chuyển mức nén đúng kỳ vọng.
 
-- [ ] **`CMP-04`: Tích hợp Per-Chunk Framing vào `sendData` và `receiveData`** *(Ngày 3)*
+- [x] **`CMP-04`: Tích hợp Per-Chunk Framing vào `sendData` và `receiveData`** *(Ngày 3)*
   - **Mô tả kỹ thuật:** Quảng bá `adaptive-chunk-compress-v1` trong `pakeFeatures()` ([croc.go](../croc-main/src/croc/croc.go)). Tại `sendData`: nén thích ứng từng chunk, ghi `1B CodecHeader + 8B Offset LE + Payload`, xuất metrics JSONL. Tại `receiveData`: đọc `1B CodecHeader`, giải nén qua `DecompressTo` nếu là `0x01`, bỏ qua nếu `0x00`. Giữ nguyên nhánh legacy khi peer là bản cũ hoặc có `--no-compress`.
   - **Phụ thuộc:** **Đức (`INT-01`)**; phối hợp **Sơn (`SCH-04`)** tại `sendData` và **Long (`MRK-04`)** tại `receiveData`.
   - **Tiêu chí hoàn thành (DoD):** Truyền file hỗn hợp (text ghép nối random) giữa 2 client mới và giữa client mới–cũ đều toàn vẹn SHA-256 100%.

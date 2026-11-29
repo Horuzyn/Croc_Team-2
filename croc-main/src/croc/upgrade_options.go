@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/schollz/croc/v11/src/compress"
 	log "github.com/schollz/croc/v11/src/logger"
 	"github.com/schollz/croc/v11/src/models"
 	"github.com/schollz/croc/v11/src/telemetry"
@@ -55,8 +56,24 @@ func (c *Client) initUpgrades() (err error) {
 			c.debugWorkerLimiter = rate.NewLimiter(rate.Limit(bps), burst)
 		}
 	}
+	c.initAdaptiveCompress()
 	c.metrics, err = telemetry.Open(c.Options.MetricsOut)
 	return err
+}
+
+func (c *Client) initAdaptiveCompress() {
+	if c.Options.IsSender && c.Options.AdaptiveCompress && !c.Options.NoCompress {
+		c.adaptivePool = compress.NewLevelPool()
+		c.adaptiveController = compress.NewAdaptiveController()
+	}
+}
+
+func (c *Client) useAdaptiveCompress() bool {
+	return c.Options.AdaptiveCompress &&
+		!c.Options.NoCompress &&
+		c.peerAdaptiveCompress &&
+		c.adaptivePool != nil &&
+		c.adaptiveController != nil
 }
 
 // closeMetrics reports, but never returns, a telemetry write failure.
