@@ -87,7 +87,7 @@ jobs:
       - name: Generate benchmark datasets
         if: inputs.suite != 'micro'
         env:
-          DATASET_SIZE: ${{ inputs.dataset_size || 'small' }}
+          DATASET_SIZE: ${{ inputs.dataset_size || (github.event_name == 'workflow_dispatch' && 'full' || 'small') }}
         run: |
           rm -rf croc-main/tmp/datasets
           if [[ "$DATASET_SIZE" == "full" ]]; then
@@ -259,7 +259,7 @@ jobs:
           {
             echo "## Croc_Team-2 Benchmark Summary"
             echo ""
-            echo "Suite: \`${{ inputs.suite || 'all' }}\` · Dataset: \`${{ inputs.dataset_size || 'small' }}\` · Repeats: \`${{ inputs.repeats || '3' }}\`"
+            echo "Suite: \`${{ inputs.suite || 'all' }}\` · Dataset: \`${{ inputs.dataset_size || (github.event_name == 'workflow_dispatch' && 'full' || 'small') }}\` · Repeats: \`${{ inputs.repeats || '3' }}\`"
             echo ""
             if [[ -f results/cmp/summary.md ]]; then
               echo '### Adaptive Compression E2E (`croc-base` vs `croc-upgraded`)'
