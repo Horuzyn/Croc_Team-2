@@ -273,6 +273,8 @@ type Client struct {
 	peerAdaptiveCompress       bool
 	adaptivePool               *compress.LevelPool
 	adaptiveController         *compress.AdaptiveController
+	peerMerkleChunkResume      bool
+	merkle                     merkleTransferState
 	metrics                    telemetry.Sink // never nil after New
 	debugThrottleWorkerID      int
 	debugWorkerLimiter         *rate.Limiter
@@ -375,6 +377,7 @@ type FileInfo struct {
 	TempFile     bool        `json:"tf,omitempty"`
 	IsIgnored    bool        `json:"ig,omitempty"`
 	Prepared     bool        `json:"p,omitempty"`
+	MerkleRoot   []byte      `json:"mr,omitempty"`
 
 	// declined is set on the receiver when the user refuses to overwrite
 	// or resume the file, so nothing was written for it.
@@ -807,6 +810,8 @@ func (c *Client) resetForReconnectAttempt(attempt int) error {
 	c.peerPerFileCompression = false
 	c.peerDynamicChunkSched = false
 	c.peerAdaptiveCompress = false
+	c.peerMerkleChunkResume = false
+	c.resetMerkleState()
 	c.peerInlineMetadata = false
 	c.peerProgressiveHash = false
 	c.peerChunkedFileInfo = false
@@ -2868,6 +2873,7 @@ func (c *Client) processMessagePake(m message.Message, attempt *transferAttemptS
 	c.peerImplicitTailcatReady = supportsFeature(m.Features, implicitTailcatReadyFeature)
 	c.peerDynamicChunkSched = supportsFeature(m.Features, message.FeatureDynamicChunkSchedV1)
 	c.peerAdaptiveCompress = supportsFeature(m.Features, message.FeatureAdaptiveChunkCompressV1)
+	c.peerMerkleChunkResume = supportsFeature(m.Features, message.FeatureMerkleChunkResumeV1)
 	c.bundles.peerHandshake = supportsFeature(m.Features, bundle.Feature)
 	c.bundles.peerNative = c.bundles.peerHandshake && supportsFeature(m.Features, bundle.NativeFeature)
 	if c.pakeConfirmationPending || c.Key != nil {
@@ -3222,6 +3228,12 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 		err = c.processExactHashRequest(m)
 	case message.TypeExactHashResult:
 		err = c.processExactHashResult(m)
+	case message.TypeMerkleManifest:
+		err = c.processMessageMerkleManifest(m)
+	case message.TypeChunkRepairRequest:
+		err = c.processMessageChunkRepairRequest(m, attempt)
+	case message.TypeChunkRepairAck:
+		err = c.processMessageChunkRepairAck(m)
 	case message.TypeRelayStandby:
 		err = c.processRelayStandby(attempt)
 	case message.TypeRelayRamp:
@@ -3322,6 +3334,9 @@ func (c *Client) updateIfSenderChannelSecured() (err error) {
 		if err := c.finalizeHashNegotiation(); err != nil {
 			return err
 		}
+		if err := c.sendMerkleManifestsForTransfer(); err != nil {
+			return err
+		}
 		machID, _ := machineid.ID()
 		nextReconnectRoom := ""
 		externalIP := ""
@@ -3402,17 +3417,25 @@ func (c *Client) recipientInitializeFile() (err error) {
 	if c.recvDrainNotify == nil {
 		c.recvDrainNotify = make(chan struct{}, 1)
 	}
+	c.resetMerkleFileState()
 	if errOpen == nil {
 		stat, _ := c.CurrentFile.Stat()
 		truncate = stat.Size() != c.FilesToTransfer[c.FilesToTransferCurrentNum].Size
 		if !truncate {
-			// recipient requests the file and chunks (if empty, then should receive all chunks)
-			// TODO: determine the missing chunks
-			c.CurrentFileChunkRanges = utils.MissingChunksFile(
+			if ranges, ok := c.verifiedResumeRanges(
 				c.CurrentFile,
+				c.FilesToTransferCurrentNum,
 				c.FilesToTransfer[c.FilesToTransferCurrentNum].Size,
-				models.TCP_BUFFER_SIZE/2,
-			)
+			); ok {
+				c.CurrentFileChunkRanges = ranges
+			} else {
+				// Fallback to legacy zero-chunk scan when peer lacks merkle-chunk-resume-v1.
+				c.CurrentFileChunkRanges = utils.MissingChunksFile(
+					c.CurrentFile,
+					c.FilesToTransfer[c.FilesToTransferCurrentNum].Size,
+					models.TCP_BUFFER_SIZE/2,
+				)
+			}
 		}
 	} else {
 		c.CurrentFile, errOpen = root.OpenFile(pathToFile, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o666)
@@ -3935,6 +3958,11 @@ func (c *Client) receiveData(i int, dataConn *comm.Comm, attempt *transferAttemp
 		}
 		c.receiveMutex.Unlock()
 
+		// MRK-04: verify the plaintext chunk against the sender's Merkle tree
+		// before writing. chunkData is already decompressed (CMP-04) and
+		// duplicate stolen chunks were dropped above (SCH-05).
+		c.verifyIncomingChunk(positionInt64, chunkData)
+
 		// os.File supports concurrent WriteAt calls. Keep disk I/O outside the
 		// state lock so all relay connections can write in parallel.
 		_, err = receiveFile.WriteAt(chunkData, positionInt64)
@@ -3966,13 +3994,44 @@ func (c *Client) receiveData(i int, dataConn *comm.Comm, attempt *transferAttemp
 		}
 		finished := firstArrival && (c.TotalChunksTransferred == c.CurrentFileChunkCount ||
 			(len(c.CurrentFileChunkRanges) == 0 && c.TotalSent == fileSize))
+
+		var repairRanges []int64
+		var repairRound int
+		var repairErr error
 		if finished {
-			c.CurrentFileIsClosed = true
+			repairRanges, repairRound, repairErr = c.finishOrRequestMerkleRepair(fileSize)
+			if repairErr != nil {
+				c.CurrentFileIsClosed = true
+			} else if len(repairRanges) > 0 {
+				// Keep the file open and reset pass counters for selective repair.
+				c.TotalChunksTransferred = 0
+				c.CurrentFileChunkRanges = repairRanges
+				c.CurrentFileChunkCount = utils.ChunkRangesCount(repairRanges, fileSize, models.TCP_BUFFER_SIZE/2)
+				finished = false
+			} else {
+				c.CurrentFileIsClosed = true
+			}
 		}
 		c.receiveMutex.Unlock()
 
+		if repairErr != nil {
+			_ = receiveFile.Close()
+			attempt.report(repairErr)
+			return
+		}
+		if len(repairRanges) > 0 {
+			// SCH-05 remembers every received offset; forget the repair offsets
+			// so the resent chunks count as first arrivals in the repair pass.
+			c.unmarkReceivedChunkRanges(repairRanges, fileSize)
+			if err = c.sendChunkRepairRequest(c.FilesToTransferCurrentNum, repairRound, repairRanges); err != nil {
+				attempt.report(err)
+				return
+			}
+			continue
+		}
+
 		if firstArrival {
-			c.addProgress(int64(len(data[8:])))
+			c.addProgress(int64(len(chunkData)))
 		}
 		if finished {
 			log.Debug("finished receiving!")

@@ -217,6 +217,9 @@ func (c *Client) pakeFeatures() []string {
 	if !c.Options.NoCompress && (!c.Options.IsSender || c.Options.AdaptiveCompress) {
 		features = append(features, message.FeatureAdaptiveChunkCompressV1)
 	}
+	if c.Options.MerkleResume {
+		features = append(features, message.FeatureMerkleChunkResumeV1)
+	}
 	if !c.localTailcatSupported() {
 		return features
 	}
