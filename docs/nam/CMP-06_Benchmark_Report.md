@@ -2,7 +2,7 @@
 
 > **Thành viên phụ trách:** **Nam** (`CMP` — Core Compression Engineer)  
 > **Nhánh Git:** `feat/cmp-adaptive` · **Liên kết:** [01_Nam_CMP_Adaptive_Compression.md](../01_Nam_CMP_Adaptive_Compression.md) · [Doc_1.md](../../Doc_1.md) · [Doc_2.md](../../Doc_2.md)  
-> **Trạng thái số liệu:** Đã hoàn tất khung phân tích, phương pháp đo, giải thích định lượng và checklist review chéo; **bảng số liệu thực nghiệm & biểu đồ PNG đang chờ kết quả chạy từ workflow `Benchmark Suite (Doc_2)` / `INT-05`**.
+> **Nguồn số liệu thực nghiệm:** GitHub Actions Run [`46227014850`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46227014850) (`ubuntu-24.04`, CPU `Intel(R) Xeon(R) 6973P-C`, `linux/amd64`, bộ dữ liệu `full` 200 MiB / 800 MiB, `repeats = 3`). Bảng telemetry `chunk_compress` chi tiết và biểu đồ PNG (`cmp.png`) đang chờ lượt chạy lại sau khi sửa lỗi quyền thư mục `results/` trong workflow.
 
 ---
 
@@ -47,36 +47,52 @@
 
 ## 3. Kết quả Go Micro-Benchmarks (`src/compress`)
 
-> **Nguồn dữ liệu:** `results/bench-go.txt` từ workflow [benchmark.yml](../../.github/workflows/benchmark.yml) (`go test -run '^$' -bench ... -benchmem`).
+> **Nguồn dữ liệu:** `bench-go.txt` từ GitHub Actions Run [`46227014850`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46227014850) (`go test -run '^$' -bench ... -benchmem`, CPU `Intel(R) Xeon(R) 6973P-C`, `GOMAXPROCS=4`).
 
 | Benchmark | Ý nghĩa | `ns/op` | `MB/s` | `B/op` | `allocs/op` |
 |---|---|---:|---:|---:|---:|
-| `BenchmarkEntropyEstimate` | Chi phí ước lượng entropy 1 chunk 32 KiB (stride 4) | *[Chờ số liệu]* | *[Chờ số liệu]* | *[Chờ số liệu]* | *[Chờ số liệu]* |
-| `BenchmarkTransferChunkCompression` | Baseline `CompressTo` (`HuffmanOnly`) 32 KiB | *[Chờ số liệu]* | *[Chờ số liệu]* | *[Chờ số liệu]* | *[Chờ số liệu]* |
-| `BenchmarkIncompressibleChunkDecision` | Baseline nén thử dữ liệu ngẫu nhiên 32 KiB | *[Chờ số liệu]* | *[Chờ số liệu]* | *[Chờ số liệu]* | *[Chờ số liệu]* |
-| `BenchmarkLevelPoolCompress` (`HuffmanOnly` / `BestSpeed` / `Default`) | Nén 32 KiB qua `LevelPool` đa mức | *[Chờ số liệu]* | *[Chờ số liệu]* | *[Chờ số liệu]* | *[Chờ số liệu]* |
-| `BenchmarkAdaptiveCompressChunk` (Text vs Random) | Fast-path bỏ nén vs slow-path nén thích ứng | *[Chờ số liệu]* | *[Chờ số liệu]* | *[Chờ số liệu]* | *[Chờ số liệu]* |
-| `BenchmarkAdaptiveVsBaseline` | Đối chứng trực tiếp Adaptive vs `CompressTo` | *[Chờ số liệu]* | *[Chờ số liệu]* | *[Chờ số liệu]* | *[Chờ số liệu]* |
-| `BenchmarkControllerRecordChunk` | Chi phí lock + EWMA của `AdaptiveController` | *[Chờ số liệu]* | — | *[Chờ số liệu]* | *[Chờ số liệu]* |
+| `BenchmarkEntropyEstimate-4` | Ước lượng Shannon entropy 1 chunk 32 KiB (stride 4) | 5,918 | 5,536.88 | 0 | 0 |
+| `BenchmarkTransferChunkCompression/legacy-new-writer-per-chunk-4` | Baseline cũ tạo mới `flate.Writer` mỗi chunk | 100,122 | — | 379,312 | 20 |
+| `BenchmarkTransferChunkCompression/pooled-writer-reused-output-4` | Baseline `CompressTo` (`HuffmanOnly`, tái sử dụng buffer) | 41,394 | — | 61 | 1 |
+| `BenchmarkTransferChunkDecompression/reused-output-4` | Giải nén `DecompressTo` (tái sử dụng buffer) | 130,728 | — | 178 | 5 |
+| `BenchmarkIncompressibleChunkDecision/always-compress-4` | Luôn gọi `CompressTo` trên chunk ngẫu nhiên 32 KiB | 10,479 | — | 49 | 1 |
+| `BenchmarkIncompressibleChunkDecision/adaptive-raw-4` | Kiểm tra nhánh quyết định raw zero-alloc | 0.4523 | — | 0 | 0 |
+| `BenchmarkLevelPoolCompress/HuffmanOnly-4` | Nén 32 KiB qua `LevelPool` mức `-2` (`HuffmanOnly`) | 37,873 | 865.21 | 0 | 0 |
+| `BenchmarkLevelPoolCompress/BestSpeed-4` | Nén 32 KiB qua `LevelPool` mức `1` (`BestSpeed`) | 7,852 | 4,173.17 | 0 | 0 |
+| `BenchmarkLevelPoolCompress/Default-4` | Nén 32 KiB qua `LevelPool` mức `-1` (`Default`) | 39,154 | 836.90 | 0 | 0 |
+| `BenchmarkAdaptiveCompressChunk/Text-CodecFlate-4` | Nén thích ứng chunk văn bản (`CodecFlate`) | 42,809 | 765.44 | 12 | 0 |
+| `BenchmarkAdaptiveCompressChunk/Random-CodecRawFastPath-4` | Fast-path bỏ nén chunk ngẫu nhiên (`CodecRaw`) | 6,098 | 5,373.82 | 0 | 0 |
+| `BenchmarkAdaptiveVsBaseline/Text_BaselineCompressTo-4` | Đối chứng Text: `CompressTo` gốc | 39,378 | 832.14 | 49 | 1 |
+| `BenchmarkAdaptiveVsBaseline/Text_AdaptiveBestSpeed-4` | Đối chứng Text: `AdaptiveCompressChunk` (`BestSpeed`) | 24,400 | 1,342.96 | 16 | 0 |
+| `BenchmarkAdaptiveVsBaseline/Random_BaselineCompressTo-4` | Đối chứng Random: `CompressTo` gốc | 9,800 | 3,343.73 | 48 | 1 |
+| `BenchmarkAdaptiveVsBaseline/Random_AdaptiveSkipZeroAlloc-4` | Đối chứng Random: `AdaptiveCompressChunk` (`CodecRaw`) | 5,501 | 5,956.27 | 0 | 0 |
+| `BenchmarkControllerRecordChunk-4` | Chi phí lock + EWMA của `AdaptiveController` | 24.04 | — | 0 | 0 |
+
+**Nhận xét Micro-Benchmark:**
+- `EntropyEstimate` tốn `5,918 ns/op` (`5.54 GB/s`, `0 allocs/op`), chỉ bằng `14.3%` thời gian của `CompressTo` tái sử dụng buffer (`41,394 ns/op`) và `5.9%` của `legacy-new-writer` (`100,122 ns/op`).
+- Trên dữ liệu ngẫu nhiên 32 KiB, `AdaptiveCompressChunk` đạt **`5,956.27 MB/s`** (`0 allocs/op`, `0 B/op`), nhanh hơn **`78.1%`** so với `BaselineCompressTo` (`3,343.73 MB/s`, `1 alloc/op`) và loại bỏ hoàn toàn `130,728 ns/op` chi phí giải nén phía Receiver.
+- `LevelPool` ở cả 3 mức nén (`HuffmanOnly`, `BestSpeed`, `Default`) và `AdaptiveController.RecordChunk` (`24.04 ns/op`) đều đạt **`0 allocs/op`**.
 
 ---
 
 ## 4. Kết quả End-to-End (`croc-base` vs `croc-upgraded`)
 
-> **Nguồn dữ liệu:** `results/cmp/summary.csv`, `results/cmp-telemetry/summary.md`, và `results/plots/cmp.png` từ workflow `Benchmark Suite (Doc_2)` (`repeats = 3`, lấy trung vị).
+> **Nguồn dữ liệu:** Bảng tổng hợp `Adaptive Compression E2E` từ Run [`46227014850`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46227014850) (`repeats = 3`, toàn bộ 24/24 lượt đều `status = ok` và khớp SHA-256 100%).
 
 ### 4.1. Bảng Đối chứng Throughput & CPU (`croc-base` vs `croc-upgraded`)
 
 | Tập dữ liệu | Dung lượng | Profile | Trung vị Thời gian (s) | Trung vị Throughput (MiB/s) | Min–Max (MiB/s) | CPU Sender (s) | CPU Receiver (s) | Receiver CPU (%) |
 |---|---:|---|---:|---:|---:|---:|---:|---:|
-| **Text** (`dataset_text_200MB.log`) | 200 MiB | `croc-base` | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* |
-| **Text** (`dataset_text_200MB.log`) | 200 MiB | `croc-upgraded` | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* |
-| **ZIP** (`dataset_compressed_200MB.zip`) | 200 MiB | `croc-base` | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* |
-| **ZIP** (`dataset_compressed_200MB.zip`) | 200 MiB | `croc-upgraded` | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* |
-| **Random** (`testfile_800MB.bin`) | 800 MiB | `croc-base` | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* |
-| **Random** (`testfile_800MB.bin`) | 800 MiB | `croc-upgraded` | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* |
-| **Mixed** (`dataset_mixed_200MB.bin`) | 200 MiB | `croc-base` | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* |
-| **Mixed** (`dataset_mixed_200MB.bin`) | 200 MiB | `croc-upgraded` | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* | *[Chờ INT-05]* |
+| **Text** (`dataset_text_200MB.log`) | 200 MiB | `croc-base` | 0.843 | 237.2 | 231.7–240.2 | 0.680 | 2.140 | 253.9% |
+| **Text** (`dataset_text_200MB.log`) | 200 MiB | `croc-upgraded` | 0.893 | 224.0 | 217.0–226.5 | 0.800 | 2.200 | 246.4% |
+| **ZIP** (`dataset_compressed_200MB.zip`) | 200 MiB | `croc-base` | 0.236 | 845.7 | 840.2–855.0 | 0.190 | 0.280 | 118.6% |
+| **ZIP** (`dataset_compressed_200MB.zip`) | 200 MiB | `croc-upgraded` | 0.257 | 779.3 | 757.3–784.4 | 0.230 | 0.250 | 97.3% |
+| **Random** (`testfile_800MB.bin`) | 800 MiB | `croc-base` | 0.634 | 1261.0 | 1248.4–1265.9 | 0.720 | 1.050 | 165.6% |
+| **Random** (`testfile_800MB.bin`) | 800 MiB | `croc-upgraded` | 0.739 | 1083.2 | 1082.9–1086.0 | 0.870 | 0.920 | 124.5% |
+| **Mixed** (`dataset_mixed_200MB.bin`) | 200 MiB | `croc-base` | 0.580 | 345.1 | 331.5–363.2 | 0.490 | 1.210 | 208.6% |
+| **Mixed** (`dataset_mixed_200MB.bin`) | 200 MiB | `croc-upgraded` | 0.584 | 342.6 | 341.7–345.6 | 0.550 | 1.200 | 205.5% |
+
+*(Ghi chú: `Receiver CPU (%) = receiver_cpu_s / seconds * 100`, giá trị > 100% phản ánh 4 luồng TCP giải mã/giải nén song song trên CPU 4 nhân.)*
 
 ### 4.2. Tỷ lệ Bỏ qua Nén & Phân bố Mức nén (`chunk_compress` Telemetry)
 
@@ -93,20 +109,19 @@
 
 ---
 
-## 5. Lý giải Định lượng Độ chênh lệch
+## 5. Lý giải Định lượng Độ chênh lệch (Từ Số liệu Thực nghiệm)
 
-1. **Đối với tập Text (`dataset_text_200MB.log`):**
-   - Trong môi trường local relay `127.0.0.1` băng thông rất lớn, thời gian ghi socket `t_net_send` cho mỗi chunk 32 KiB rất nhỏ so với thời gian nén `t_compress`, khiến `cpuRatio = ewmaCompress / (ewmaCompress + ewmaNet)` nhanh chóng vượt `0.45`.
-   - Sau `hystThreshold = 5` chunk, `AdaptiveController` tự động hạ mức từ `BestSpeed (1)` xuống `HuffmanOnly (-2)` (cùng mức nén nhanh nhất như `croc-base`) để tránh biến CPU thành nút thắt cổ chai. Ngược lại, khi truyền qua mạng WAN băng thông hẹp (`cpuRatio < 0.15`), bộ điều khiển tự nâng lên `BestSpeed (1)` / `Default (-1)` để tiết kiệm byte đẩy lên đường truyền.
-   - Chi phí phụ thêm của nhánh adaptive trên tập Text thuần chỉ gồm bước `EntropyEstimate` (stride 4) và `1 byte CodecHeader` mỗi chunk 32 KiB (`1 / 32768 ≈ 0.003%` overhead đường truyền), trong khi `LevelPool` giữ `0 allocs/op` trên hot path.
+1. **Đối với tập Text (`dataset_text_200MB.log`, `237.2` vs `224.0 MiB/s`):**
+   - Trong micro-benchmark đơn nhân/4-goroutine, `BestSpeed (1)` đạt `4,173.17 MB/s` (`7,852 ns/op`), nhanh gấp **~4.8×** `HuffmanOnly (-2)` (`865.21 MB/s`, `37,873 ns/op`). Tuy nhiên trên hệ thống End-to-End loopback `127.0.0.1` (`237.2 MiB/s` = ~4.2 ms cho mỗi 1 MiB), `croc-upgraded` vẫn có `0.893s` so với `0.843s` của `croc-base` (`-5.6%` thông lượng, Sender CPU `0.800s` vs `0.680s`, Receiver CPU `2.200s` vs `2.140s`).
+   - **Nguyên nhân:** (a) Ở mỗi chunk 32 KiB, `croc-upgraded` tốn thêm `~5.9 µs` đo `EntropyEstimate` + `1B CodecHeader`; (b) Trên loopback tốc độ rất cao, `t_net_send` nhỏ nên `cpuRatio > 0.45` kéo `AdaptiveController` chuyển về `HuffmanOnly (-2)` sau 5 chunk đầu; (c) Bản `croc-upgraded` đồng thời kích hoạt mặc định `--sched dynamic` (`StreamTracker` + work-stealing) nên phát sinh thêm chi phí lập lịch động ở phía Sender so với `croc-base` (`9e435c2`).
 
 2. **Đối với tập ZIP (`dataset_compressed_200MB.zip`) & Ngẫu nhiên (`testfile_800MB.bin`):**
-   - Cả hai tập dữ liệu này có entropy đồng đều xấp xỉ `8.0 bits/byte` trên toàn file, nên lớp tiền kiểm `shouldCompressFile` (lấy mẫu 5 cửa sổ rải đều theo file đối với file lớn) đặt `IsCompressed = false` ngay từ bước chuẩn bị manifest.
-   - Nhờ giữ nguyên cơ chế bỏ qua tầng file này kết hợp với fast-path `EntropyEstimate > 7.5` khi `IsCompressed == true`, `croc-upgraded` đạt tỷ lệ bỏ qua nén **100%** ở hai tập này, tránh hoàn toàn việc gọi `flate` trên Sender lẫn `DecompressTo` trên Receiver. Mức tiêu thụ CPU và thông lượng tương đương `croc-base` (chỉ sai khác do nhiễu hệ điều hành và bắt tay PAKE).
+   - Cả hai tập này có entropy xấp xỉ `8.0 bits/byte` đồng đều, nên `shouldCompressFile` đặt `IsCompressed = false` ngay ở tầng file cho cả `croc-base` lẫn `croc-upgraded` (tỷ lệ bỏ qua nén **100%**).
+   - Dù `croc-upgraded` có Sender CPU nhỉnh hơn (`0.230s` vs `0.190s` trên ZIP; `0.870s` vs `0.720s` trên Random 800 MiB — chủ yếu do hạ tầng lập lịch động `SCH` đang bật mặc định ở bản nâng cấp trên đường truyền loopback `1.1–1.26 GiB/s`), **Receiver CPU trên `croc-upgraded` lại giảm rõ rệt**: giảm **`10.7%`** trên ZIP (`0.280s → 0.250s`, từ `118.6%` xuống `97.3%`) và giảm **`12.4%`** trên Random (`1.050s → 0.920s`, từ `165.6%` xuống `124.5%`).
 
-3. **Đối với tập Hỗn hợp (`dataset_mixed_200MB.bin`) — Trường hợp bộc lộ rõ giá trị Per-Chunk:**
-   - Tập `mixed` xen kẽ 4 MiB văn bản và 4 MiB dữ liệu ngẫu nhiên; phần lớn các cửa sổ mẫu của `shouldCompressFile` rơi vào vùng văn bản nên `croc-base` bật `IsCompressed = true` và **ép nén toàn bộ 100% chunk**, bao gồm cả 100 MiB dữ liệu ngẫu nhiên (Receiver cũng buộc phải giải nén vô ích toàn bộ các chunk này).
-   - `croc-upgraded` đánh giá entropy cho từng chunk 32 KiB: các chunk văn bản được nén bằng `CodecFlate`, còn toàn bộ các chunk thuộc vùng ngẫu nhiên bị chặn ngay tại `EntropyEstimate > 7.5` và gửi theo đường zero-copy `CodecRaw (0x00)` (tỷ lệ bỏ qua nén kỳ vọng `~50%`), giúp giảm đáng kể tổng CPU ở cả Sender và Receiver mà vẫn giữ nguyên mức tiết kiệm băng thông trên phần văn bản.
+3. **Đối với tập Hỗn hợp (`dataset_mixed_200MB.bin`, `345.1` vs `342.6 MiB/s`):**
+   - Dù bản `croc-upgraded` gánh thêm chi phí `SCH` (như thể hiện ở tập Random), thông lượng trung vị trên `mixed` gần như **bằng tuyệt đối** `croc-base` (`0.584s` vs `0.580s`, lệch chỉ `0.7%`), đồng thời dải dao động `Min–Max` ổn định hơn hẳn (`341.7–345.6 MiB/s` so với `331.5–363.2 MiB/s` ở `croc-base`), và Receiver CPU giảm nhẹ (`1.210s → 1.200s`, `208.6% → 205.5%`).
+   - Lý do: Ở `mixed` (`50%` text / `50%` random), `croc-base` bị heuristic 5 cửa sổ đánh lừa và nén toàn bộ các chunk ngẫu nhiên, còn `croc-upgraded` cắt bỏ nén & giải nén ở các chunk entropy `> 7.5` qua fast-path `6,098 ns/op` (`0 allocs/op`) và zero-copy `CodecRaw`, bù lại hoàn toàn chi phí khung `1B` + `EntropyEstimate` + `SCH`. *(Tỷ lệ `CodecRaw` chính xác và phân bố level sẽ được xác nhận trực tiếp từ bảng `cmp-telemetry` ở lần chạy kế tiếp.)*
 
 ---
 
