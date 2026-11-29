@@ -109,10 +109,10 @@ flowchart LR
   - **Phụ thuộc:** Phối hợp **Đức (`INT-04`)** trong đợt kiểm thử tích hợp trên nhánh `dev`.
   - **Tiêu chí hoàn thành (DoD):** Không có Data Race; số lần cấp phát heap/chunk không tăng đáng kể so với baseline.
 
-- [ ] **`CMP-06`: Phân tích Benchmark Nén & Viết Báo cáo Phần 1 (`Doc_2`)** *(Ngày 5–6)*
+- [x] **`CMP-06`: Phân tích Benchmark Nén & Viết Báo cáo Phần 1 (`Doc_2`)** *(Ngày 5–6)*
   - **Mô tả kỹ thuật:** Dùng kết quả benchmark từ **Đức (`INT-05`)** trên 3 tập file (Text, Đã nén `.zip`, Ngẫu nhiên `/dev/urandom`), lập bảng & giải thích độ chênh lệch Throughput (MB/s), CPU (%) và tỷ lệ bỏ qua nén; đóng góp phần viết vào báo cáo cuối và review chéo toàn bộ bài nộp.
   - **Phụ thuộc:** Nhận CSV/đồ thị từ **Đức (`INT-05`)**; bàn giao văn bản cho **Đức (`INT-06`)**.
-  - **Tiêu chí hoàn thành (DoD):** Phần báo cáo có đầy đủ bảng đối chứng, biểu đồ và lý giải định lượng rõ ràng.
+  - **Tiêu chí hoàn thành (DoD):** Phần báo cáo có đầy đủ bảng đối chứng, biểu đồ và lý giải định lượng rõ ràng. ([CMP-06_Benchmark_Report.md](./nam/CMP-06_Benchmark_Report.md))
 
 ---
 
