@@ -81,17 +81,17 @@ flowchart LR
 
 ## 5. Danh sách Tasks Chi tiết của Nam (`CMP-01` → `CMP-06`)
 
-- [ ] **`CMP-01`: Thiết kế Entropy Sampler & Multi-level `flate` Pool** *(Ngày 1)*
+- [x] **`CMP-01`: Thiết kế Entropy Sampler & Multi-level `flate` Pool** *(Ngày 1)*
   - **Mô tả kỹ thuật:** Thiết kế hàm lấy mẫu Shannon entropy nhanh trên chunk 32 KiB (lấy mẫu stride 2–4 KiB để chi phí < 5 µs/chunk) và mở rộng [compress.go](../croc-main/src/compress/compress.go) với các `sync.Pool` tách biệt cho `flate.HuffmanOnly` (`-2`), `flate.BestSpeed` (`1`), `flate.DefaultCompression` (`6`).
   - **Phụ thuộc:** Nhận spec 1B `CodecHeader` và feature flag từ **Đức (`INT-01`)**.
   - **Tiêu chí hoàn thành (DoD):** Có tài liệu thiết kế ngắn và micro-benchmark xác nhận chi phí lấy mẫu entropy < 2% thời gian nén chunk.
 
-- [ ] **`CMP-02`: Cài đặt Quyết định Bỏ nén theo từng Chunk** *(Ngày 2)*
+- [x] **`CMP-02`: Cài đặt Quyết định Bỏ nén theo từng Chunk** *(Ngày 2)*
   - **Mô tả kỹ thuật:** Viết `ShouldSkipCompression` / `AdaptiveCompressChunk` trong `src/compress/adaptive.go`: nếu entropy ước lượng `> 7.5 bits/byte` thì trả về ngay `CodecRaw (0x00)`; nếu thử nén mà `len(compressed) >= 0.96 * len(raw)` thì vẫn gửi `CodecRaw (0x00)` để Receiver không mất CPU giải nén vô ích.
   - **Phụ thuộc:** Độc lập trong `src/compress`.
   - **Tiêu chí hoàn thành (DoD):** Unit test `adaptive_test.go` pass trên 4 loại payload (pure text, JSON/log, `.zip`/`.mp4`, `/dev/urandom`), tỷ lệ bỏ nén trên dữ liệu random > 99%.
 
-- [ ] **`CMP-03`: Cài đặt `AdaptiveController` theo Nút thắt CPU vs Mạng** *(Ngày 2)*
+- [x] **`CMP-03`: Cài đặt `AdaptiveController` theo Nút thắt CPU vs Mạng** *(Ngày 2)*
   - **Mô tả kỹ thuật:** Trong `src/compress/controller.go`, duy trì EWMA của `t_compress` và `t_net_send`:
     - Nếu CPU nghẽn (`t_compress / (t_compress + t_net_send) > 0.45`): hạ level xuống `BestSpeed` / `HuffmanOnly`, hoặc chỉ nén chunk entropy rất thấp.
     - Nếu Mạng nghẽn (`ratio < 0.15`) và chunk nén tốt: nâng level lên `Default (6)` để giảm lượng byte đẩy lên mạng.
@@ -99,20 +99,20 @@ flowchart LR
   - **Phụ thuộc:** Thống nhất chữ ký hàm nhận `netSendDuration` với **Sơn (`SCH-01`)**.
   - **Tiêu chí hoàn thành (DoD):** Unit test `controller_test.go` giả lập đường truyền chậm 1 Mbps và đường truyền nhanh 1 Gbps chuyển mức nén đúng kỳ vọng.
 
-- [ ] **`CMP-04`: Tích hợp Per-Chunk Framing vào `sendData` và `receiveData`** *(Ngày 3)*
+- [x] **`CMP-04`: Tích hợp Per-Chunk Framing vào `sendData` và `receiveData`** *(Ngày 3)*
   - **Mô tả kỹ thuật:** Quảng bá `adaptive-chunk-compress-v1` trong `pakeFeatures()` ([croc.go](../croc-main/src/croc/croc.go)). Tại `sendData`: nén thích ứng từng chunk, ghi `1B CodecHeader + 8B Offset LE + Payload`, xuất metrics JSONL. Tại `receiveData`: đọc `1B CodecHeader`, giải nén qua `DecompressTo` nếu là `0x01`, bỏ qua nếu `0x00`. Giữ nguyên nhánh legacy khi peer là bản cũ hoặc có `--no-compress`.
   - **Phụ thuộc:** **Đức (`INT-01`)**; phối hợp **Sơn (`SCH-04`)** tại `sendData` và **Long (`MRK-04`)** tại `receiveData`.
   - **Tiêu chí hoàn thành (DoD):** Truyền file hỗn hợp (text ghép nối random) giữa 2 client mới và giữa client mới–cũ đều toàn vẹn SHA-256 100%.
 
-- [ ] **`CMP-05`: Tối ưu Bộ nhớ (Zero-alloc Hot Path) & Kiểm thử Race** *(Ngày 4)*
+- [x] **`CMP-05`: Tối ưu Bộ nhớ (Zero-alloc Hot Path) & Kiểm thử Race** *(Ngày 4)*
   - **Mô tả kỹ thuật:** Rà soát tái sử dụng slice (`CompressTo`, `DecompressTo`), đối chiếu `BenchmarkTransferChunkCompression` và `BenchmarkIncompressibleChunkDecision` trong [compress_test.go](../croc-main/src/compress/compress_test.go), chạy `go test -race`.
   - **Phụ thuộc:** Phối hợp **Đức (`INT-04`)** trong đợt kiểm thử tích hợp trên nhánh `dev`.
   - **Tiêu chí hoàn thành (DoD):** Không có Data Race; số lần cấp phát heap/chunk không tăng đáng kể so với baseline.
 
-- [ ] **`CMP-06`: Phân tích Benchmark Nén & Viết Báo cáo Phần 1 (`Doc_2`)** *(Ngày 5–6)*
+- [x] **`CMP-06`: Phân tích Benchmark Nén & Viết Báo cáo Phần 1 (`Doc_2`)** *(Ngày 5–6)*
   - **Mô tả kỹ thuật:** Dùng kết quả benchmark từ **Đức (`INT-05`)** trên 3 tập file (Text, Đã nén `.zip`, Ngẫu nhiên `/dev/urandom`), lập bảng & giải thích độ chênh lệch Throughput (MB/s), CPU (%) và tỷ lệ bỏ qua nén; đóng góp phần viết vào báo cáo cuối và review chéo toàn bộ bài nộp.
   - **Phụ thuộc:** Nhận CSV/đồ thị từ **Đức (`INT-05`)**; bàn giao văn bản cho **Đức (`INT-06`)**.
-  - **Tiêu chí hoàn thành (DoD):** Phần báo cáo có đầy đủ bảng đối chứng, biểu đồ và lý giải định lượng rõ ràng.
+  - **Tiêu chí hoàn thành (DoD):** Phần báo cáo có đầy đủ bảng đối chứng, biểu đồ và lý giải định lượng rõ ràng. ([CMP-06_Benchmark_Report.md](./nam/CMP-06_Benchmark_Report.md))
 
 ---
 

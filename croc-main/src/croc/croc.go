@@ -80,6 +80,7 @@ const (
 	maxReconnectAttempts               = 10
 	reconnectCandidateHandshakeTimeout = 2 * time.Second
 	maxDecompressedChunkSize           = models.TCP_BUFFER_SIZE/2 + 8
+	maxAdaptiveFrameSize               = 1 + 8 + models.TCP_BUFFER_SIZE/2
 )
 
 func init() {
@@ -269,6 +270,9 @@ type Client struct {
 	peerReconnectVersion       int
 	peerPerFileCompression     bool
 	peerDynamicChunkSched      bool
+	peerAdaptiveCompress       bool
+	adaptivePool               *compress.LevelPool
+	adaptiveController         *compress.AdaptiveController
 	metrics                    telemetry.Sink // never nil after New
 	debugThrottleWorkerID      int
 	debugWorkerLimiter         *rate.Limiter
@@ -802,6 +806,7 @@ func (c *Client) resetForReconnectAttempt(attempt int) error {
 	c.pakeConfirmationPending = false
 	c.peerPerFileCompression = false
 	c.peerDynamicChunkSched = false
+	c.peerAdaptiveCompress = false
 	c.peerInlineMetadata = false
 	c.peerProgressiveHash = false
 	c.peerChunkedFileInfo = false
@@ -2862,6 +2867,7 @@ func (c *Client) processMessagePake(m message.Message, attempt *transferAttemptS
 	c.peerStagedTransport = supportsFeature(m.Features, stagedTransportFeature)
 	c.peerImplicitTailcatReady = supportsFeature(m.Features, implicitTailcatReadyFeature)
 	c.peerDynamicChunkSched = supportsFeature(m.Features, message.FeatureDynamicChunkSchedV1)
+	c.peerAdaptiveCompress = supportsFeature(m.Features, message.FeatureAdaptiveChunkCompressV1)
 	c.bundles.peerHandshake = supportsFeature(m.Features, bundle.Feature)
 	c.bundles.peerNative = c.bundles.peerHandshake && supportsFeature(m.Features, bundle.NativeFeature)
 	if c.pakeConfirmationPending || c.Key != nil {
@@ -3870,21 +3876,46 @@ func (c *Client) receiveData(i int, dataConn *comm.Comm, attempt *transferAttemp
 		receiveFile := c.CurrentFile
 		c.receiveMutex.Unlock()
 
-		if useCompression {
-			data, err = compress.DecompressTo(decompressedBuffer, data, maxDecompressedChunkSize)
-			if err != nil {
-				attempt.report(fmt.Errorf("decompress data chunk: %w", err))
+		var position uint64
+		var chunkData []byte
+		if c.peerAdaptiveCompress && useCompression {
+			if len(data) < 10 || len(data) > maxAdaptiveFrameSize {
+				attempt.report(fmt.Errorf("invalid adaptive data chunk size: %d", len(data)))
 				return
 			}
-			decompressedBuffer = data
+			codecByte := compress.Codec(data[0])
+			position = binary.LittleEndian.Uint64(data[1:9])
+			chunkData = data[9:]
+			switch codecByte {
+			case compress.CodecRaw:
+			case compress.CodecFlate:
+				chunkData, err = compress.DecompressTo(decompressedBuffer, chunkData, maxDecompressedChunkSize)
+				if err != nil {
+					attempt.report(fmt.Errorf("decompress adaptive data chunk: %w", err))
+					return
+				}
+				decompressedBuffer = chunkData
+			default:
+				attempt.report(fmt.Errorf("unknown chunk codec: 0x%02x", codecByte))
+				return
+			}
+		} else {
+			if useCompression {
+				data, err = compress.DecompressTo(decompressedBuffer, data, maxDecompressedChunkSize)
+				if err != nil {
+					attempt.report(fmt.Errorf("decompress data chunk: %w", err))
+					return
+				}
+				decompressedBuffer = data
+			}
+			if len(data) < 9 || len(data) > maxDecompressedChunkSize {
+				attempt.report(fmt.Errorf("invalid data chunk size: %d", len(data)))
+				return
+			}
+			position = binary.LittleEndian.Uint64(data[:8])
+			chunkData = data[8:]
 		}
-		if len(data) < 9 || len(data) > maxDecompressedChunkSize {
-			attempt.report(fmt.Errorf("invalid data chunk size: %d", len(data)))
-			return
-		}
-
-		position := binary.LittleEndian.Uint64(data[:8])
-		if err = chunkFits(fileSize, position, len(data)-8); err != nil {
+		if err = chunkFits(fileSize, position, len(chunkData)); err != nil {
 			attempt.report(fmt.Errorf("invalid data chunk bounds: %w", err))
 			return
 		}
@@ -3906,7 +3937,7 @@ func (c *Client) receiveData(i int, dataConn *comm.Comm, attempt *transferAttemp
 
 		// os.File supports concurrent WriteAt calls. Keep disk I/O outside the
 		// state lock so all relay connections can write in parallel.
-		_, err = receiveFile.WriteAt(data[8:], positionInt64)
+		_, err = receiveFile.WriteAt(chunkData, positionInt64)
 		if err != nil {
 			if c.dynamicSchedReceiveActive() {
 				c.receiveMutex.Lock()
@@ -3930,7 +3961,7 @@ func (c *Client) receiveData(i int, dataConn *comm.Comm, attempt *transferAttemp
 			firstArrival = c.receivedChunks.Set(positionInt64)
 		}
 		if firstArrival {
-			c.TotalSent += int64(len(data[8:]))
+			c.TotalSent += int64(len(chunkData))
 			c.TotalChunksTransferred++
 		}
 		finished := firstArrival && (c.TotalChunksTransferred == c.CurrentFileChunkCount ||
@@ -4017,9 +4048,12 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 	}()
 
 	chunkSize := int64(models.TCP_BUFFER_SIZE / 2)
-	payload := make([]byte, 8+chunkSize)
+	// Reserve 1 byte ahead of the 8-byte offset so CodecRaw frames can be sent
+	// directly in place without copying into adaptiveFrame.
+	payload := make([]byte, 1+8+chunkSize)
 	var encryptedBuffer []byte
 	var compressedBuffer []byte
+	var adaptiveFrame []byte
 	for {
 		if err := c.ctxErr(); err != nil {
 			log.Tracef("stopping send %d: %v", i, err)
@@ -4034,7 +4068,7 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 		}
 		readingPos := ticket.Offset
 
-		n, errRead := fread.ReadAt(payload[8:], readingPos)
+		n, errRead := fread.ReadAt(payload[9:], readingPos)
 		if n == 0 {
 			queue.releaseTicket(i, ticket)
 			if queue.isUnitFinished() || (attempt.ctx != nil && attempt.ctx.Err() != nil) {
@@ -4065,11 +4099,53 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 			}
 		}
 		if n > 0 {
-			binary.LittleEndian.PutUint64(payload[:8], uint64(readingPos))
-			plain := payload[:8+n]
+			binary.LittleEndian.PutUint64(payload[1:9], uint64(readingPos))
+			plain := payload[1 : 9+n]
 			var dataToSend []byte
 			var err error
-			if queue.compressed {
+			var compressDur time.Duration
+			useAdaptive := c.useAdaptiveCompress() && queue.progress == nil && queue.compressed
+			if useAdaptive {
+				chunkData := payload[9 : 9+n]
+				level := c.adaptiveController.RecommendLevel()
+				compressStart := time.Now()
+				res := compress.AdaptiveCompressChunk(c.adaptivePool, compressedBuffer, chunkData, level)
+				compressDur = time.Since(compressStart)
+
+				var frameToEncrypt []byte
+				if res.Codec == compress.CodecRaw {
+					payload[0] = byte(compress.CodecRaw)
+					frameToEncrypt = payload[:9+n]
+				} else {
+					compressedBuffer = res.Data
+					frameLen := 1 + 8 + len(res.Data)
+					if cap(adaptiveFrame) < frameLen {
+						adaptiveFrame = make([]byte, frameLen)
+					} else {
+						adaptiveFrame = adaptiveFrame[:frameLen]
+					}
+					adaptiveFrame[0] = byte(res.Codec)
+					copy(adaptiveFrame[1:9], payload[1:9])
+					copy(adaptiveFrame[9:], res.Data)
+					frameToEncrypt = adaptiveFrame
+				}
+
+				dataToSend, err = crypt.EncryptAEADTo(encryptedBuffer, frameToEncrypt, c.dataAEAD)
+				if c.metrics != nil {
+					emitLevel := level
+					if res.Codec == compress.CodecRaw {
+						emitLevel = 0
+					}
+					c.metrics.Emit(telemetry.ChunkCompress{
+						Offset:    readingPos,
+						Entropy:   res.Entropy,
+						Level:     emitLevel,
+						RawBytes:  len(chunkData),
+						WireBytes: len(res.Data),
+						CPUNanos:  compressDur.Nanoseconds(),
+					})
+				}
+			} else if queue.compressed {
 				compressedBuffer = compress.CompressTo(compressedBuffer, plain)
 				dataToSend, err = crypt.EncryptAEADTo(encryptedBuffer, compressedBuffer, c.dataAEAD)
 			} else {
@@ -4107,6 +4183,9 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 			}
 			queue.recordPacketSent()
 			c.recordNetSendDuration(netSendDuration)
+			if useAdaptive {
+				c.adaptiveController.RecordChunk(compressDur, netSendDuration)
+			}
 
 			if queue.completeTicket(i, ticket, n, netSendDuration) {
 				if queue.progress != nil {
