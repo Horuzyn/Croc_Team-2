@@ -1,0 +1,6 @@
+rate,suite,profile,dataset,file,bytes,trials_total,trials_ok,median_seconds,median_mib_per_s,min_mib_per_s,max_mib_per_s,median_sender_cpu_s,median_receiver_cpu_s,median_stolen_chunks,vs_static_pct
+none,dynamic-sched,base,random,testfile_800MB.bin,838860800,3,3,0.937807,853.053987,831.200007,861.611699,0.671875,1.203125,,
+512k,dynamic-sched,static,random,testfile_800MB.bin,838860800,3,3,0.990162,807.948517,801.925584,817.164124,0.734375,1.281250,0.000000,
+512k,dynamic-sched,dynamic,random,testfile_800MB.bin,838860800,3,3,0.945211,846.372047,841.415745,850.138445,0.734375,1.296875,17.000000,4.539792
+32k,dynamic-sched,static,random,testfile_800MB.bin,838860800,3,3,1.372796,582.752281,579.711027,588.250476,0.796875,1.343750,0.000000,
+32k,dynamic-sched,dynamic,random,testfile_800MB.bin,838860800,3,3,0.927087,862.918029,846.302657,863.164198,0.843750,1.375000,4.000000,32.467249
