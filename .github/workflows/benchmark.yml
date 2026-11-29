@@ -19,6 +19,14 @@ on:
         required: false
         default: '3'
         type: string
+      dataset_size:
+        description: Dataset scale (full = 200MiB/800MiB Doc_2 standard, small = 2MiB/8MiB smoke)
+        required: false
+        default: full
+        type: choice
+        options:
+          - full
+          - small
   push:
     branches:
       - dev
@@ -42,6 +50,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Go
@@ -61,11 +70,31 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y iproute2
 
+      - name: Install Python plotting dependencies
+        if: inputs.suite != 'micro'
+        run: python3 -m pip install --quiet matplotlib
+
+      - name: Build baseline croc binary (9e435c2)
+        if: inputs.suite != 'micro'
+        run: bash croc-main/scripts/build-croc-base.sh --force
+
       - name: Build upgraded croc binary
         working-directory: croc-main
         run: |
           mkdir -p bin ../results
           CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags netgo,osusergo -ldflags="-s -w -buildid=" -o bin/croc-upgraded .
+
+      - name: Generate benchmark datasets
+        if: inputs.suite != 'micro'
+        env:
+          DATASET_SIZE: ${{ inputs.dataset_size || 'small' }}
+        run: |
+          rm -rf croc-main/tmp/datasets
+          if [[ "$DATASET_SIZE" == "full" ]]; then
+            bash croc-main/scripts/gen-datasets.sh --out-dir croc-main/tmp/datasets
+          else
+            bash croc-main/scripts/gen-datasets.sh --small --out-dir croc-main/tmp/datasets
+          fi
 
       - name: Run Go micro-benchmarks (CMP / SCH / MRK)
         working-directory: croc-main
@@ -75,10 +104,11 @@ jobs:
           if [ -d "./src/merkle" ] && ls ./src/merkle/*.go >/dev/null 2>&1; then
             PKGS="$PKGS ./src/merkle"
           fi
-          BENCH_PATTERN="Benchmark(TransferChunkCompression|IncompressibleChunkDecision|RequestedChunkQueue|Adaptive|Merkle)"
+          BENCH_PATTERN="Benchmark(TransferChunkCompression|TransferChunkDecompression|IncompressibleChunkDecision|EntropyEstimate|LevelPoolCompress|ControllerRecordChunk|Adaptive|RequestedChunkQueue|Merkle)"
           go test -run '^$' -bench "$BENCH_PATTERN" -benchmem -count=1 $PKGS | tee ../results/bench-go.txt
 
       - name: Run Python Doc_2 benchmark scripts (if available)
+        if: inputs.suite != 'micro'
         env:
           SUITE: ${{ inputs.suite || 'all' }}
           REPEATS: ${{ inputs.repeats || '3' }}
@@ -104,7 +134,7 @@ jobs:
           fi
 
           if [[ "$SUITE" == "all" || "$SUITE" == "adaptive-compress" ]]; then
-            run_if_exists "croc-main/scripts/bench_adaptive_compress.py" --new "$NEW_BIN" --repeats "$REPEATS" --out results/cmp
+            run_if_exists "croc-main/scripts/bench_adaptive_compress.py" --new "$NEW_BIN" --types text zip random mixed --repeats "$REPEATS" --out results/cmp
           fi
           if [[ "$SUITE" == "all" || "$SUITE" == "dynamic-sched" ]]; then
             run_if_exists "croc-main/scripts/bench_dynamic_sched.py" --new "$NEW_BIN" --repeats "$REPEATS" --out results/sch
@@ -116,13 +146,134 @@ jobs:
             python3 croc-main/scripts/plot_results.py --input results --out results/plots || echo "plot_results.py skipped or needs full dataset"
           fi
 
+      - name: Collect adaptive-compress chunk telemetry (CodecRaw skip ratio & levels)
+        if: inputs.suite != 'micro'
+        env:
+          SUITE: ${{ inputs.suite || 'all' }}
+        run: |
+          set -euo pipefail
+          if [[ "$SUITE" != "all" && "$SUITE" != "adaptive-compress" ]]; then
+            echo "Skipping adaptive-compress telemetry collection for suite=$SUITE."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import collections
+          import json
+          import pathlib
+          import statistics
+          import sys
+          import tempfile
+
+          sys.path.insert(0, "croc-main/scripts")
+          import croc_bench as bench
+
+          out_dir = pathlib.Path("results/cmp-telemetry")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          base_bin = pathlib.Path("croc-main/bin/croc-base")
+          new_bin = pathlib.Path("croc-main/bin/croc-upgraded")
+          relay_bin = base_bin if base_bin.is_file() else new_bin
+          datasets = bench.load_datasets(
+              pathlib.Path("croc-main/tmp/datasets"),
+              ["text", "zip", "random", "mixed"],
+          )
+
+          stats = []
+          with tempfile.TemporaryDirectory() as work_str:
+              work = pathlib.Path(work_str)
+              for ds in datasets:
+                  kind = ds["type"]
+                  metrics_path = out_dir / f"{kind}.jsonl"
+                  res = bench.run_transfer(
+                      work / kind,
+                      binary=new_bin,
+                      relay_binary=relay_bin,
+                      source=ds["path"],
+                      expected_sha256=ds["sha256"],
+                      global_args=[
+                          "--adaptive-compress",
+                          "--metrics-out",
+                          str(metrics_path.resolve()),
+                      ],
+                      timeout=600,
+                  )
+                  if res["status"] != "ok":
+                      raise RuntimeError(
+                          f"telemetry transfer failed for {kind}: {res.get('error', 'unknown error')}"
+                      )
+                  events = []
+                  if metrics_path.is_file():
+                      for line in metrics_path.read_text(encoding="utf-8").splitlines():
+                          if not line.strip():
+                              continue
+                          obj = json.loads(line)
+                          if obj.get("event") == "chunk_compress":
+                              events.append(obj)
+                  total_chunks = len(events)
+                  raw_chunks = sum(1 for e in events if e.get("level") == 0)
+                  flate_chunks = total_chunks - raw_chunks
+                  level_counts = collections.Counter(e.get("level") for e in events)
+                  total_raw = sum(e.get("raw_bytes", 0) for e in events)
+                  total_wire = sum(e.get("wire_bytes", 0) for e in events)
+                  total_cpu_ms = sum(e.get("cpu_ns", 0) for e in events) / 1e6
+                  mean_entropy = statistics.mean(e["entropy"] for e in events) if events else None
+                  skip_pct = (raw_chunks / total_chunks * 100.0) if total_chunks else 100.0
+                  wire_ratio = (total_wire / total_raw) if total_raw else 1.0
+                  stats.append({
+                      "dataset": kind,
+                      "bytes": ds["bytes"],
+                      "status": res["status"],
+                      "chunk_compress_events": total_chunks,
+                      "file_level_skipped": total_chunks == 0,
+                      "raw_chunks": raw_chunks,
+                      "flate_chunks": flate_chunks,
+                      "skip_pct": round(skip_pct, 2),
+                      "level_counts": {str(k): v for k, v in sorted(level_counts.items())},
+                      "total_raw_bytes": total_raw,
+                      "total_wire_bytes": total_wire,
+                      "wire_ratio": round(wire_ratio, 4),
+                      "mean_entropy": round(mean_entropy, 4) if mean_entropy is not None else None,
+                      "compress_cpu_ms": round(total_cpu_ms, 2),
+                  })
+
+          (out_dir / "stats.json").write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
+          lines = [
+              "| Dữ liệu | File-level skip | Chunks (`chunk_compress`) | `CodecRaw` (skip) | Skip % | Levels (`0:-2:1:6`) | Wire / Raw | Entropy TB | Compress CPU (ms) |",
+              "|---|---|---|---|---|---|---|---|---|",
+          ]
+          for s in stats:
+              lv = s["level_counts"]
+              lv_str = f"{lv.get('0', 0)} / {lv.get('-2', 0)} / {lv.get('1', 0)} / {lv.get('6', 0)}"
+              ent = "" if s["mean_entropy"] is None else f"{s['mean_entropy']:.3f}"
+              skip_label = f"{s['skip_pct']:.1f}% (file)" if s["file_level_skipped"] else f"{s['skip_pct']:.1f}%"
+              lines.append(
+                  f"| {s['dataset']} | {'Yes' if s['file_level_skipped'] else 'No'} | {s['chunk_compress_events']} "
+                  f"| {s['raw_chunks']} | {skip_label} | {lv_str} | {s['wire_ratio']:.3f} | {ent} | {s['compress_cpu_ms']:.1f} |"
+              )
+          (out_dir / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print("\n".join(lines))
+          PY
+
       - name: Publish summary to GitHub Step Summary
         if: always()
         run: |
           {
             echo "## Croc_Team-2 Benchmark Summary"
             echo ""
-            echo "Suite: \`${{ inputs.suite || 'all' }}\` · Repeats: \`${{ inputs.repeats || '3' }}\`"
+            echo "Suite: \`${{ inputs.suite || 'all' }}\` · Dataset: \`${{ inputs.dataset_size || 'small' }}\` · Repeats: \`${{ inputs.repeats || '3' }}\`"
+            echo ""
+            if [[ -f results/cmp/summary.md ]]; then
+              echo '### Adaptive Compression E2E (`croc-base` vs `croc-upgraded`)'
+              echo ""
+              cat results/cmp/summary.md
+              echo ""
+            fi
+            if [[ -f results/cmp-telemetry/summary.md ]]; then
+              echo '### Adaptive Compression Chunk Telemetry (`--metrics-out`)'
+              echo ""
+              cat results/cmp-telemetry/summary.md
+              echo ""
+            fi
+            echo "### Go Micro-Benchmarks"
             echo ""
             echo '```text'
             cat results/bench-go.txt || true
