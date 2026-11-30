@@ -161,8 +161,8 @@ def _draw_two_panel(series, *, metric_key, lo_key, hi_key, ylabel, title, target
 
     handles, labels = axes[0].get_legend_handles_labels()
     if handles:
-        fig.legend(handles, labels, loc="upper right", frameon=False, ncol=3, fontsize=9.5)
-    fig.suptitle(title, color=INK, fontsize=12.5, x=0.015, ha="left")
+        fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.012, 0.925), frameon=False, ncol=3, fontsize=9.3)
+    fig.suptitle(title, color=INK, fontsize=12.2, x=0.015, y=0.97, ha="left")
     fig.text(
         0.015,
         0.01,
@@ -170,7 +170,7 @@ def _draw_two_panel(series, *, metric_key, lo_key, hi_key, ylabel, title, target
         color=MUTED,
         fontsize=8.5,
     )
-    fig.tight_layout(rect=(0, 0.04, 1, 0.90))
+    fig.tight_layout(rect=(0, 0.04, 1, 0.85))
     fig.savefig(target, dpi=150, facecolor=SURFACE)
     plt.close(fig)
 
@@ -272,11 +272,13 @@ def _draw_tradeoff(series, *, target):
         )
         if avail_sizes:
             last_stats[(rate, kind)] = vals[-1]
+            if 800 in avail_sizes:
+                last_stats[(rate, kind, 800)] = vals[avail_sizes.index(800)]
             for k, bar in enumerate(bars):
                 is_last = k == len(bars) - 1
-                if is_last or (kind == "gain" and avail_sizes[k] in (500, 800)):
+                if (is_last and bar.get_height() >= 0.04) or (kind == "gain" and avail_sizes[k] in (500, 800) and bar.get_height() >= 0.04):
                     prefix = "+" if kind == "cost" else "-"
-                    txt = f"{prefix}{bar.get_height():.2f}s" if is_last else f"-{bar.get_height():.2f}s"
+                    txt = f"{prefix}{bar.get_height():.2f}s"
                     ax_r.text(
                         bar.get_x() + bar.get_width() / 2,
                         bar.get_height() + max(0.02, max(bar_vals_all) * 0.015),
@@ -290,21 +292,21 @@ def _draw_tradeoff(series, *, target):
                         zorder=5,
                     )
 
-    ymax_r = max(bar_vals_all) * 1.32 if max(bar_vals_all) > 0 else 1.0
+    ymax_r = max(bar_vals_all) * 1.48 if max(bar_vals_all) > 0 else 1.0
     ax_r.set_ylim(0.0, ymax_r)
     ax_r.set_xticks(idx, [f"{sz}M" for sz in avail_sizes], fontsize=8.8)
 
     roi_lines = []
-    for rate, name in (("512k", "512 KiB/s"), ("32k", "32 KiB/s")):
-        c_v = last_stats.get((rate, "cost"), 0.0)
-        g_v = last_stats.get((rate, "gain"), 0.0)
-        if g_v > 0:
-            roi_txt = f" (ROI {g_v / c_v:.1f}×)" if c_v > 0.005 else " (~0s extra CPU)"
-            roi_lines.append(f"{name} 1000M: +{c_v:.2f}s CPU → -{g_v:.2f}s wall{roi_txt}")
+    c800, g800 = last_stats.get(("32k", "cost", 800), 0.0), last_stats.get(("32k", "gain", 800), 0.0)
+    if g800 > 0 and c800 > 0.005:
+        roi_lines.append(f"32 KiB/s (800M): +{c800:.2f}s CPU → -{g800:.2f}s wall (ROI {g800 / c800:.1f}×)")
+    c1k, g1k = last_stats.get(("32k", "cost"), 0.0), last_stats.get(("32k", "gain"), 0.0)
+    if c1k > 0 or g1k > 0:
+        roi_lines.append(f"32 KiB/s (1000M): +{c1k:.2f}s CPU → -{g1k:.2f}s wall")
     if roi_lines:
         ax_r.text(
             0.03,
-            0.96,
+            0.97,
             "\n".join(roi_lines),
             transform=ax_r.transAxes,
             va="top",
@@ -318,7 +320,7 @@ def _draw_tradeoff(series, *, target):
     ax_r.set_title("Trade-off: +Δ Sender CPU vs Transfer Time Saved (32 → 1,000 MiB)", color=INK, fontsize=11, loc="left")
     ax_r.set_xlabel("File Size (MiB)", color=INK, fontsize=9.5)
     ax_r.set_ylabel("Mean Time Delta (s)", color=INK, fontsize=9.5)
-    ax_r.legend(loc="upper left", bbox_to_anchor=(0.0, 0.80), ncol=2, fontsize=7.6, frameon=True, facecolor=SURFACE, edgecolor=GRID)
+    ax_r.legend(loc="upper left", bbox_to_anchor=(0.0, 0.83), ncol=2, fontsize=7.6, frameon=True, facecolor=SURFACE, edgecolor=GRID)
 
     fig.suptitle(
         "SCH Trade-off Analysis: Extra Sender CPU Cost vs Transfer Time Saved (static vs dynamic)",
@@ -342,7 +344,7 @@ def _draw_tradeoff(series, *, target):
 def _draw_streams(stream_rows, *, rate, title, target):
     from matplotlib import pyplot as plt
 
-    rows = [r for r in stream_rows if str(r.get("rate")) == rate]
+    rows = [r for r in stream_rows if str(r.get("rate")) == rate and str(r.get("trial", "1")) == "1"]
     if not rows:
         return False
 
