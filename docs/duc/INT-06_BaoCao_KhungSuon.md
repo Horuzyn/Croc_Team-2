@@ -1,0 +1,63 @@
+# INT-06: Khung báo cáo thu hoạch & danh sách kiểm tra nộp bài
+
+> **Phụ trách:** Đức (`INT-06`). Khung để ghép phần của cả nhóm thành `BaoCao_ThuHoach.pdf`. Mỗi mục ghi rõ nguồn nội dung và tình trạng.
+
+## 1. Dàn ý `BaoCao_ThuHoach.pdf`
+
+| # | Phần | Nguồn | Tình trạng (29/11) |
+|---|---|---|---|
+| 0 | Bìa: số nhóm, họ tên, MSSV 4 thành viên; bảng phân công | Cả nhóm | Chờ điền |
+| 1 | **Bài 1** Bắt tay & báo hiệu (C1.1–C1.3) | Nhóm đã làm | Chép vào |
+| 2 | **Bài 2** Giám sát socket (C2.1–C2.3) | Nhóm đã làm | Chép vào |
+| 3 | **Bài 3** Wireshark LAN vs Relay (C3.1–C3.3) | Nhóm đã làm | Chép vào |
+| 4 | **Bài 4** Chịu lỗi & resume (C4.1–C4.3) | Long (`MRK-06`) | Chờ Long |
+| 5 | Nâng cấp 1: nén thích ứng theo chunk | Nam: [CMP-06](../nam/CMP-06_Benchmark_Report.md) + số liệu [INT-05 §3.1](INT-04_05_Ket_Qua.md#31-nén-thích-ứng-cmp--cho-nam) | Có sẵn |
+| 6 | Nâng cấp 2: lập lịch động work-stealing | Sơn (`SCH-06`) + số liệu [INT-05 §3.2](INT-04_05_Ket_Qua.md#32-lập-lịch-động-sch--cho-sơn) | Chờ Sơn |
+| 7 | Nâng cấp 3: resume kiểm chứng Merkle | Long (`MRK-06`) + số liệu [INT-05 §3.3](INT-04_05_Ket_Qua.md#33-resume-kiểm-chứng-merkle-mrk--cho-long) | Chờ Long |
+| 8 | Tích hợp, tương thích ngược, kiểm thử | Đức: [INT-04](INT-04_05_Ket_Qua.md#2-int-04-kiểm-thử-tích-hợp) | Có sẵn |
+| 9 | Kết luận, hạn chế, hướng phát triển | Cả nhóm | Chờ viết |
+
+Gợi ý cho mỗi phần nâng cấp (5–7), theo bảng của [`Doc_2.md`](../../Doc_2.md):
+
+1. Vấn đề của croc gốc.
+2. Giải pháp và thiết kế.
+3. Cách đo.
+4. Biểu đồ và bảng số liệu.
+5. Phân tích, kể cả chỗ nâng cấp không có lợi (vd. CPU sender của CMP trên localhost).
+6. Hạn chế của phép đo.
+
+## 2. Kiểm tra trước khi nộp (theo [`Doc_1.md`](../../Doc_1.md) mục V–VI)
+
+**Nội dung bắt buộc**
+
+- [ ] Có câu trả lời cho đủ 12 câu C1.1 → C4.3.
+- [ ] **Mỗi câu** có ảnh minh chứng. Thiếu ảnh bị trừ 0,5 điểm/câu.
+- [ ] Mọi ảnh terminal thấy rõ **prompt có username/hostname**.
+- [ ] Bài 3 có ảnh Follow TCP Stream và sơ đồ Sequence Diagram cho cả LAN lẫn Relay.
+- [ ] Bài 4 có ảnh log cho thấy resume từ chunk/offset nào, và thuật toán hash dùng để kiểm tra.
+
+**Tệp nộp**
+
+- [ ] `BaoCao_ThuHoach.pdf`: xuất **PDF**, không nộp Word.
+- [ ] `Captures/lab_croc_lan.pcapng`
+- [ ] `Captures/lab_croc_relay.pcapng` (thiếu một hoặc cả hai file pcapng bị trừ 2,0 điểm)
+- [ ] Nén đúng tên `LabNetwork_Nhom<SoNhom>_<HoTenSV1>_<HoTenSV2>.zip`, cấu trúc:
+
+```
+LabNetwork_Nhom<SoNhom>_<HoTenSV1>_<HoTenSV2>.zip
+├── BaoCao_ThuHoach.pdf
+└── Captures/
+    ├── lab_croc_lan.pcapng
+    └── lab_croc_relay.pcapng
+```
+
+**Liêm chính**
+
+- [ ] Log và pcapng đều do nhóm tự chạy. Sao chép từ nhóm khác thì cả nhóm 0 điểm.
+
+**Demo** (dry-run trước buổi nộp)
+
+- [ ] Build `croc-upgraded` từ nhánh đã chốt; có sẵn `bin/croc-base` và bộ dữ liệu.
+- [ ] Demo nén: `--adaptive-compress` với file text và zip, xem `--metrics-out`.
+- [ ] Demo lập lịch: `--debug-throttle-worker 0:32k`, so `--sched static` với `--sched dynamic`.
+- [ ] Demo Merkle: cắt giữa chừng, làm hỏng chunk (`bench_merkle_resume.py --corrupt FILE --chunks 3`), resume với `--merkle-resume --debug`.
