@@ -43,6 +43,19 @@ on:
         options:
           - full
           - small
+      cmp_sched:
+        description: Scheduler mode for CMP benchmark (--sched static isolates CMP from SCH overhead)
+        required: false
+        default: static
+        type: choice
+        options:
+          - static
+          - dynamic
+      skip_micro:
+        description: Skip Go micro-benchmarks when only re-running Python E2E suites
+        required: false
+        default: false
+        type: boolean
   push:
     branches:
       - dev
@@ -113,7 +126,7 @@ jobs:
           fi
 
       - name: Run Go micro-benchmarks (CMP / SCH / MRK)
-        if: inputs.suite != 'adaptive-compress-wan'
+        if: inputs.suite != 'adaptive-compress-wan' && !inputs.skip_micro
         working-directory: croc-main
         run: |
           set -euo pipefail
@@ -130,6 +143,7 @@ jobs:
         env:
           SUITE: ${{ inputs.suite || 'all' }}
           REPEATS: ${{ inputs.repeats || '20' }}
+          CMP_SCHED: ${{ inputs.cmp_sched || 'static' }}
         run: |
           set -euo pipefail
           mkdir -p results
@@ -153,8 +167,8 @@ jobs:
 
           if [[ "$SUITE" == "all" || "$SUITE" == "adaptive-compress" ]]; then
             if [[ -f "croc-main/scripts/bench_adaptive_compress.py" ]]; then
-              echo "Running croc-main/scripts/bench_adaptive_compress.py --new $NEW_BIN --types text zip random mixed --repeats $REPEATS --out results/cmp"
-              python3 croc-main/scripts/bench_adaptive_compress.py --new "$NEW_BIN" --types text zip random mixed --repeats "$REPEATS" --out results/cmp
+              echo "Running croc-main/scripts/bench_adaptive_compress.py --new $NEW_BIN --new-global-arg=--sched --new-global-arg=$CMP_SCHED --types text zip random mixed --repeats $REPEATS --out results/cmp"
+              python3 croc-main/scripts/bench_adaptive_compress.py --new "$NEW_BIN" --new-global-arg=--sched --new-global-arg="$CMP_SCHED" --types text zip random mixed --repeats "$REPEATS" --out results/cmp
             fi
           fi
           if [[ "$SUITE" == "all" || "$SUITE" == "dynamic-sched" ]]; then
@@ -171,6 +185,7 @@ jobs:
         if: inputs.suite != 'micro' && inputs.suite != 'adaptive-compress-wan'
         env:
           SUITE: ${{ inputs.suite || 'all' }}
+          CMP_SCHED: ${{ inputs.cmp_sched || 'static' }}
         run: |
           set -euo pipefail
           if [[ "$SUITE" != "all" && "$SUITE" != "adaptive-compress" ]]; then
@@ -180,6 +195,7 @@ jobs:
           python3 - <<'PY'
           import collections
           import json
+          import os
           import pathlib
           import statistics
           import sys
@@ -188,6 +204,7 @@ jobs:
           sys.path.insert(0, "croc-main/scripts")
           import croc_bench as bench
 
+          cmp_sched = os.environ.get("CMP_SCHED", "static")
           out_dir = pathlib.Path("results/cmp-telemetry")
           out_dir.mkdir(parents=True, exist_ok=True)
           base_bin = pathlib.Path("croc-main/bin/croc-base")
@@ -212,6 +229,8 @@ jobs:
                       expected_sha256=ds["sha256"],
                       global_args=[
                           "--adaptive-compress",
+                          "--sched",
+                          cmp_sched,
                           "--metrics-out",
                           str(metrics_path.resolve()),
                       ],
@@ -280,7 +299,7 @@ jobs:
           {
             echo "## Croc_Team-2 Benchmark Summary (Localhost)"
             echo ""
-            echo "Suite: \`${{ inputs.suite || 'all' }}\` · Dataset: \`${{ inputs.dataset_size || (github.event_name == 'workflow_dispatch' && 'full' || 'small') }}\` · Repeats: \`${{ inputs.repeats || '20' }}\`"
+            echo "Suite: \`${{ inputs.suite || 'all' }}\` · Dataset: \`${{ inputs.dataset_size || (github.event_name == 'workflow_dispatch' && 'full' || 'small') }}\` · Repeats: \`${{ inputs.repeats || '20' }}\` · CMP Sched: \`${{ inputs.cmp_sched || 'static' }}\`"
             echo ""
             if [[ -f results/cmp/summary.md ]]; then
               echo '### Adaptive Compression E2E (`croc-base` vs `croc-upgraded`)'
@@ -383,11 +402,14 @@ jobs:
           WAN_REPEATS: ${{ inputs.wan_repeats || '10' }}
           NETEM_RATE: ${{ inputs.netem_rate || '80mbit' }}
           NETEM_DELAY: ${{ inputs.netem_delay || '10ms' }}
+          CMP_SCHED: ${{ inputs.cmp_sched || 'static' }}
         run: |
           set -euo pipefail
           mkdir -p results
           python3 croc-main/scripts/bench_adaptive_compress.py \
             --new croc-main/bin/croc-upgraded \
+            --new-global-arg=--sched \
+            --new-global-arg="$CMP_SCHED" \
             --types text zip mixed \
             --repeats "$WAN_REPEATS" \
             --netem-rate "$NETEM_RATE" \
@@ -401,6 +423,7 @@ jobs:
         env:
           NETEM_RATE: ${{ inputs.netem_rate || '80mbit' }}
           NETEM_DELAY: ${{ inputs.netem_delay || '10ms' }}
+          CMP_SCHED: ${{ inputs.cmp_sched || 'static' }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -418,6 +441,7 @@ jobs:
 
           rate = os.environ["NETEM_RATE"]
           delay = os.environ["NETEM_DELAY"]
+          cmp_sched = os.environ.get("CMP_SCHED", "static")
           prefix = cmp_bench.check_netem("lo")
           out_dir = pathlib.Path("results/cmp-wan-telemetry")
           out_dir.mkdir(parents=True, exist_ok=True)
@@ -447,6 +471,8 @@ jobs:
                           expected_sha256=ds["sha256"],
                           global_args=[
                               "--adaptive-compress",
+                              "--sched",
+                              cmp_sched,
                               "--metrics-out",
                               str(metrics_path.resolve()),
                           ],
@@ -509,7 +535,7 @@ jobs:
           {
             echo "## Croc_Team-2 WAN Bottleneck Summary (\`tc netem\`)"
             echo ""
-            echo "Rate: \`${{ inputs.netem_rate || '80mbit' }}\` · Delay: \`${{ inputs.netem_delay || '10ms' }}\` · Repeats: \`${{ inputs.wan_repeats || '10' }}\`"
+            echo "Rate: \`${{ inputs.netem_rate || '80mbit' }}\` · Delay: \`${{ inputs.netem_delay || '10ms' }}\` · Repeats: \`${{ inputs.wan_repeats || '10' }}\` · CMP Sched: \`${{ inputs.cmp_sched || 'static' }}\`"
             echo ""
             if [[ -f results/cmp-wan/summary.md ]]; then
               cat results/cmp-wan/summary.md
