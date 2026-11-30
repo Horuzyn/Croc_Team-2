@@ -811,6 +811,67 @@
   .pkt-slow { animation: slowStuck 2.4s ease-in-out infinite; }
   .warn-pulse { animation: blinkWarn 1.3s ease-in-out infinite; }
 
+  /* ==================== SLIDE 8-9: SCH WORK-STEALING ==================== */
+  .sch-btn { padding: 7px 12px; border-radius: 10px; border: 2px solid var(--border); background: #fff; font-size: 12.8px; font-weight: 800; cursor: pointer; transition: all 0.15s; }
+  .sch-btn.active { background: var(--croc); color: #0c1f0e; box-shadow: 3px 3px 0 var(--border); }
+  .sch-clock { margin-left: auto; align-self: center; font-size: 12.5px; font-weight: 800; color: var(--croc-deep); font-variant-numeric: tabular-nums; }
+  .lanes { display: flex; flex-direction: column; gap: 11px; }
+  .lane { display: grid; grid-template-columns: 112px 1fr 104px; gap: 10px; align-items: center; }
+  .lane-name { font-size: 12.5px; font-weight: 800; color: var(--croc-deep); }
+  .lane.slow .lane-name { color: var(--coral); }
+  .lane-track { position: relative; height: 34px; background: #fff; border: 2px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .lane-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: #86efac; }
+  .lane.slow .lane-fill { background: #fdba74; }
+  .lane-fill.steal { background: #7dd3fc; }
+  .lane-label { position: relative; z-index: 1; font-size: 11.8px; font-weight: 800; padding: 0 8px; line-height: 30px; color: var(--ink); white-space: nowrap; }
+  .lane-stat { font-size: 12px; font-weight: 700; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .sch-grid-cap { font-size: 11.5px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
+  .chunk-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; }
+  .chunk { height: 34px; border-radius: 6px; border: 1.5px solid #cbd5e1; background: #f1f5f9; font-size: 12px; font-weight: 800; color: #0f172a; display: flex; align-items: center; justify-content: center; }
+  .chunk.flying { background: #fef9c3; border: 1.5px dashed #a16207; }
+  .chunk.w0 { background: #fdba74; border-color: var(--coral); }
+  .chunk.w1 { background: #bbf7d0; border-color: #16a34a; }
+  .chunk.w2 { background: #86efac; border-color: #15803d; }
+  .chunk.w3 { background: #4ade80; border-color: #166534; }
+  .chunk.stolen { box-shadow: inset 0 0 0 3px var(--sky-dark); }
+  .chunk.stolen::after { content: " ↺"; color: var(--sky-dark); }
+  .chunk-key { color: var(--sky-dark); font-weight: 900; }
+  .sch-res-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; flex: 1; min-height: 0; }
+  .sch-res-grid .view-pane.active { flex: 1; }
+  .sch-res-grid .chart-card img { max-height: 500px; }
+
+  /* ==================== SLIDE 10-13: MRK, INT, TỔNG KẾT ==================== */
+  .mrk-btn { padding: 7px 12px; border-radius: 10px; border: 2px solid var(--border); background: #fff; font-size: 12.8px; font-weight: 800; cursor: pointer; transition: all 0.15s; }
+  .mrk-btn.active { background: var(--croc); color: #0c1f0e; box-shadow: 3px 3px 0 var(--border); }
+  .mtree { display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; }
+  .mnode { grid-column: span 1; height: 32px; border: 2px solid var(--border); border-radius: 7px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 800; transition: all 0.25s ease; }
+  .mnode.span2 { grid-column: span 2; } .mnode.span4 { grid-column: span 4; } .mnode.span8 { grid-column: span 8; }
+  .mnode.ok { background: #bbf7d0; border-color: #15803d; color: #14532d; }
+  .mnode.bad { background: #fecaca; border-color: #dc2626; color: #7f1d1d; box-shadow: 2px 2px 0 #dc2626; }
+  .mnode.miss { background: #f1f5f9; border: 2px dashed #94a3b8; color: #64748b; }
+  .mrk-legend { display: flex; gap: 16px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 1.5px solid; }
+  .sw.ok { background: #bbf7d0; border-color: #15803d; } .sw.bad { background: #fecaca; border-color: #dc2626; } .sw.miss { background: #f1f5f9; border: 1.5px dashed #94a3b8; }
+  .mrk-compare { display: flex; flex-direction: column; gap: 9px; }
+  .mrk-row { display: grid; grid-template-columns: 70px 1fr 205px; gap: 10px; align-items: center; }
+  .mrk-lbl { font-size: 12.5px; font-weight: 800; color: var(--croc-deep); }
+  .mrk-bar { position: relative; height: 24px; background: #fff; border: 2px solid var(--border); border-radius: 7px; overflow: hidden; }
+  .mrk-bar::after { content: "100% file"; position: absolute; top: 0; bottom: 0; left: 66.67%; border-left: 2px dashed #475569; font-size: 9.5px; font-weight: 800; color: #475569; padding-left: 3px; line-height: 20px; }
+  .mrk-fill { height: 100%; width: 0; transition: width 0.45s ease; }
+  .mrk-fill.base { background: #2a78d6; } .mrk-fill.new { background: #eb6834; }
+  .mrk-val { font-size: 12px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+  .int-grid { display: grid; grid-template-columns: 1.08fr 1fr; gap: 16px; flex: 1; min-height: 0; }
+  .demo-card { background: #fff; border: 2px solid var(--border); border-radius: 12px; padding: 9px 12px; box-shadow: var(--shadow-card); display: flex; flex-direction: column; gap: 6px; }
+  .demo-head { font-size: 13.5px; font-weight: 800; color: var(--croc-deep); display: flex; align-items: center; gap: 8px; }
+  .demo-tag { font-size: 11px; font-weight: 900; padding: 2px 8px; border-radius: 6px; background: var(--croc); color: #0b1f0d; border: 1.5px solid var(--border); }
+  .demo-tag.sky { background: var(--sky); color: #082f49; } .demo-tag.coral { background: var(--coral); color: #fff; }
+  pre.cmd { background: #0f1f17; color: #d9f99d; font: 11px/1.5 Consolas, "JetBrains Mono", monospace; padding: 8px 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; }
+  .demo-see { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .sum-tbl td { font-size: 14.5px; line-height: 1.45; vertical-align: top; padding: 9px 12px; }
+  .sum-tbl th { font-size: 13.5px; padding: 8px 12px; }
+  .sum-box { font-size: 15px; font-weight: 600; line-height: 1.7; }
+  .thanks { margin-top: 12px; text-align: center; font-size: 17px; font-weight: 900; color: var(--croc-deep); background: var(--surface-tint); border: 2px solid var(--croc); border-radius: 12px; padding: 9px; }
+
   @media print {
     body { background: #fff; height: auto; overflow: visible; }
     .topbar, .notes-drawer, .overview, .lightbox { display: none !important; }
@@ -1400,119 +1461,443 @@
       <div class="slide-foot"><span>Chuẩn mẫu hoàn chỉnh cho Cải tiến 1 — Cải tiến 2 &amp; 3 sẽ áp dụng cùng phong cách này</span><span>Slide 7 / 13</span></div>
     </section>
 
-    <!-- ==================== SLIDES 8-13: STRUCTURED TEMPLATES FOR SCH / MRK / INT ==================== -->
-    <section class="slide" data-title="SCH (1/2) — Giải pháp [Khung chờ]" data-note="Khung Slide 8 cho Cải tiến 2 (Lê Bá Sơn): sẽ xây mô phỏng trực quan 4 làn TCP Work-Stealing tương tự Slide 4.">
+    <!-- ==================== SLIDE 8: SCH SOLUTION + WORK-STEALING SIMULATOR ==================== -->
+    <section class="slide" data-title="SCH (1/2) — Giải pháp & Mô phỏng 4 luồng TCP" data-note="Bấm 'Static (croc gốc)' trước: 3 luồng nhanh xong việc rồi đứng chờ luồng 0 gửi nốt chunk cuối. Sau đó bấm 'Dynamic': chunk kẹt ở luồng 0 bị luồng nhanh lấy lại (ô viền xanh ↺), luồng 0 không được nhận chunk mới khi file sắp hết, cả lượt xong sớm hơn khoảng 1/3. Nhắc rõ đây là mô phỏng minh họa, số đo thật ở slide sau.">
       <div class="slide-head">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Cải tiến 2 · SCH (Lê Bá Sơn) — Khung mẫu</div>
-            <h2>Lập lịch Chunk Động &amp; Work-Stealing đa luồng TCP</h2>
+            <div class="kicker">Cải tiến 2 · SCH (Lê Bá Sơn)</div>
+            <h2>Lập lịch Chunk Động &amp; Work-Stealing giữa 4 luồng TCP</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — Học theo mẫu Slide 4</span>
+        <span class="pill sky">Mặc định <code>--sched dynamic</code> · PAKE <code>dynamic-chunk-sched-v1</code></span>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">⚡</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 8 — Mô phỏng 4 Luồng TCP &amp; Vị trí sửa đổi <code>SCH</code></h3>
-        <p style="max-width: 680px; color: var(--muted); font-size: 14.5px;">Sẽ triển khai mô phỏng tương tác <code>Static vs Dynamic Work-Stealing</code> + bản đồ code (<code>stream_metrics.go</code>, <code>chunk_scheduler.go</code>, idempotent bitmap ở <code>croc.go</code>).</p>
+
+      <div class="cmp-sol-grid">
+        <div style="display: flex; flex-direction: column; gap: 12px; min-height: 0;">
+          <div class="box sun">
+            <div class="box-title">🎯 croc gốc vướng ở đâu?</div>
+            <p style="font-size: 13.6px; line-height: 1.45; font-weight: 600;">4 luồng TCP lấy chunk <code>32 KiB</code> từ một hàng đợi chung. Luồng nghẽn nhận ít chunk hơn, nhưng <strong>chunk nó đang giữ thì không ai lấy lại được</strong>: cuối file, cả lượt truyền đứng chờ luồng chậm nhất (<em>tail stall</em>).</p>
+          </div>
+
+          <div class="box" style="flex: 1;">
+            <div class="box-title">🔧 Thêm mới &amp; Sửa đổi ở đâu?</div>
+            <div class="file-chips">
+              <span class="f-chip add">+ stream_metrics.go</span>
+              <span class="f-chip add">+ chunk_scheduler.go</span>
+              <span class="f-chip mod">✎ chunk_queue.go</span>
+              <span class="f-chip mod">✎ croc.go (sendData/receiveData)</span>
+            </div>
+            <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; margin-top: 2px;">
+              <li><strong>Đo từng luồng:</strong> EWMA <code>α = 0.35</code>; xếp loại <em>Nhanh</em> ≥ 85% trung vị, <em>Chậm</em> &lt; 50%.</li>
+              <li><strong>Lấy lại chunk:</strong> giữa phiên khi chunk bay &gt; <code>3×</code> trung vị; cuối phiên lấy ngay chunk của luồng Chậm.</li>
+              <li><strong>Bảo vệ:</strong> luồng Chậm nghỉ <code>2–25 ms</code>, không nhận chunk mới khi file sắp hết; mỗi chunk tối đa 1 bản lấy lại.</li>
+              <li><strong>Bên nhận idempotent:</strong> 2 bitset, chunk tới 2 lần chỉ ghi đĩa &amp; tính tiến độ 1 lần.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Live Work-Stealing Simulator -->
+        <div class="box tint" style="min-height: 0;">
+          <div class="box-title">⚡ Mô phỏng: luồng 0 bị nghẽn (chậm gấp 6 lần)</div>
+          <div class="sim-tabs">
+            <button class="sch-btn" data-sch="static">🐢 Static (croc gốc)</button>
+            <button class="sch-btn" data-sch="dynamic">🐊 Dynamic (work-stealing)</button>
+            <span class="sch-clock" id="schClock">Bấm một chế độ để chạy</span>
+          </div>
+
+          <div class="sim-stage">
+            <div class="lanes" id="schLanes"></div>
+            <div>
+              <div class="sch-grid-cap">24 chunk của file · màu = luồng đã giao chunk · <span class="chunk-key">↺</span> = chunk được lấy lại</div>
+              <div class="chunk-grid" id="schGrid"></div>
+            </div>
+            <div class="sim-output">
+              <span id="schOutLeft">Static và Dynamic chạy trên cùng 24 chunk, cùng tốc độ.</span>
+              <span id="schOutRight" style="color: var(--sun);"></span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="slide-foot"><span>Cải tiến 2 · Sẽ hoàn thiện đồng bộ sau khi duyệt phong cách mới</span><span>Slide 8 / 13</span></div>
+
+      <div class="slide-foot"><span>Cải tiến 2 · Mô phỏng minh họa cơ chế (1 đơn vị = thời gian 1 chunk của luồng nhanh); số đo thật ở slide sau</span><span>Slide 8 / 13</span></div>
     </section>
 
-    <section class="slide" data-title="SCH (2/2) — Kết quả & Trade-off [Khung chờ]" data-note="Khung Slide 9 cho Sơn: biểu đồ sch.png, streams-32k.png, streams-512k.png (-32.47% ở 32 KiB/s) + 3 nhận xét + Trade-off.">
-      <div class="slide-head">
+    <!-- ==================== SLIDE 9: SCH RESULTS & TRADE-OFF ==================== -->
+    <section class="slide" data-title="SCH (2/2) — Kết quả & Trade-off" data-note="Đọc KPI trước: bóp luồng 0 còn 32 KiB/s thì dynamic nhanh hơn 32,5%, và gần bằng croc gốc khi không bị bóp. Bấm 'Từng luồng 32 KiB/s' để chỉ: ở static, luồng 1–3 đã rảnh (inflight = 0) mà luồng 0 vẫn giữ chunk; ở dynamic thì cột steal tăng và cả 4 luồng về 0 sớm hơn. Trade-off: chunk lấy lại có thể đi 2 lần, CPU sender tăng nhẹ.">
+      <div class="slide-head" style="margin-bottom: 10px; padding-bottom: 8px;">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Cải tiến 2 · SCH (Lê Bá Sơn) — Kết quả &amp; Trade-off</div>
-            <h2>Hiệu quả Work-Stealing khi 1 Luồng TCP bị Bóp băng thông</h2>
+            <div class="kicker sky">Cải tiến 2 · SCH — Kết quả &amp; Trade-off</div>
+            <h2>Bóp 1 luồng TCP: Static vs Dynamic (800 MiB)</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — Học theo mẫu Slide 6 &amp; 7</span>
+        <div class="view-bar" style="margin: 0;">
+          <button class="toggle-btn active" data-view="schsum">⊞ Tổng hợp</button>
+          <button class="toggle-btn" data-view="sch32">📈 Từng luồng 32 KiB/s</button>
+          <button class="toggle-btn sky" data-view="sch512">📈 Từng luồng 512 KiB/s</button>
+        </div>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">📊</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 9 — Biểu đồ <code>sch.png</code> &amp; <code>streams-32k/512k.png</code></h3>
-        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Chèn view switcher cho đồ thị từng worker · KPI nổi bật <strong><code>-32.47%</code> thời gian ở 32 KiB/s</strong> · 3 gạch nhận xét &amp; Trade-off gửi trùng chunk steal.</p>
+
+      <div class="sch-res-grid">
+        <div style="display: flex; min-height: 0;">
+          <div class="view-pane active" id="view-schsum">
+            <div class="chart-card" style="flex: 1;" data-zoom="./duc/assets/int05/sch.png">
+              <img src="./duc/assets/int05/sch.png" alt="Thời gian truyền và số chunk lấy lại">
+              <div class="chart-cap">Trái: thời gian truyền (thấp hơn = tốt) · Phải: chunk lấy lại mỗi lượt — Click để phóng to</div>
+            </div>
+          </div>
+          <div class="view-pane" id="view-sch32">
+            <div class="chart-card" style="flex: 1;" data-zoom="./son/assets/sch06/streams-32k.png">
+              <img src="./son/assets/sch06/streams-32k.png" alt="Từng luồng khi bóp 32 KiB/s">
+              <div class="chart-cap">Đỏ = luồng 0 bị bóp · hàng giữa: chunk đang bay · hàng dưới: chunk lấy lại — Click để phóng to</div>
+            </div>
+          </div>
+          <div class="view-pane" id="view-sch512">
+            <div class="chart-card" style="flex: 1;" data-zoom="./son/assets/sch06/streams-512k.png">
+              <img src="./son/assets/sch06/streams-512k.png" alt="Từng luồng khi bóp 512 KiB/s">
+              <div class="chart-cap">Đỏ = luồng 0 bị bóp · hàng giữa: chunk đang bay · hàng dưới: chunk lấy lại — Click để phóng to</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 9px; min-height: 0;">
+          <div class="kpi">
+            <div>
+              <div class="k-lbl">LUỒNG 0 BÓP 32 KiB/s</div>
+              <div class="k-sub">1.373 s → 0.927 s · lấy lại 4 chunk</div>
+            </div>
+            <div class="k-val" style="color: var(--coral);">−32.5%</div>
+          </div>
+          <div class="kpi">
+            <div>
+              <div class="k-lbl">LUỒNG 0 BÓP 512 KiB/s</div>
+              <div class="k-sub">0.990 s → 0.945 s · lấy lại 17 chunk</div>
+            </div>
+            <div class="k-val" style="color: #1f6fd6;">−4.5%</div>
+          </div>
+          <div class="kpi">
+            <div>
+              <div class="k-lbl">SO VỚI croc GỐC KHÔNG BÓP</div>
+              <div class="k-sub">Dynamic bị bóp 0.927 s · gốc 0.938 s</div>
+            </div>
+            <div class="k-val" style="color: var(--croc-dark);">≈ 0</div>
+          </div>
+
+          <div class="box" style="padding: 10px 14px; gap: 5px;">
+            <div class="box-title" style="font-size: 14px;">💡 3 nhận xét</div>
+            <div style="font-size: 12.4px; font-weight: 600; line-height: 1.4;">
+              <strong>1. Xu hướng:</strong> static: luồng 1–3 hết việc từ ~0.4 s, luồng 0 giữ chunk tới 0.8 s; dynamic: cả 4 luồng xong ~0.38 s, luồng 0 không bao giờ đi lấy chunk.<br>
+              <strong>2. Rõ nhất ở 32 KiB/s:</strong> 1 chunk kẹt mất ~1 s → lấy lại tiết kiệm 446 ms.<br>
+              <strong>3. Ít chênh ở 512 KiB/s:</strong> 1 chunk chỉ 62.5 ms, hàng đợi chung đã dồn việc sang luồng nhanh → chỉ lợi 45 ms ở đuôi.
+            </div>
+          </div>
+
+          <div class="box sun" style="padding: 10px 14px; gap: 5px; flex: 1;">
+            <div class="box-title" style="font-size: 14px;">⚖️ Trade-off &amp; Kết luận</div>
+            <div style="font-size: 12.4px; font-weight: 600; line-height: 1.4;">
+              Đổi một ít gửi trùng + chi phí theo dõi từng luồng lấy thời gian chờ cuối phiên.<br>
+              • <strong>Chi phí:</strong> lấy lại 3–17 / 25,600 chunk mỗi lượt; CPU sender <code>0.80 → 0.84 s</code> (32 KiB/s).<br>
+              • <strong>Xứng đáng:</strong> gửi lặp ≤ ~0.5 MiB, cứu <strong>32.5%</strong> thời gian, về ngang mức không nghẽn.<br>
+              ✅ <strong>Luồng càng nghẽn, lợi càng lớn;</strong> peer cũ / <code>--sched static</code> chạy y như bản gốc.
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="slide-foot"><span>Cải tiến 2 · Chờ ghép biểu đồ SCH-06</span><span>Slide 9 / 13</span></div>
+
+      <div class="slide-foot"><span>INT-05 · Windows 11 · relay 127.0.0.1 · 4 luồng · 3 lượt, lấy trung vị · SHA-256 khớp 100%</span><span>Slide 9 / 13</span></div>
     </section>
 
-    <section class="slide" data-title="MRK (1/2) — Giải pháp [Khung chờ]" data-note="Khung Slide 10 cho Cải tiến 3 (Lương Hiển Long): mô phỏng tương tác cây Merkle 32 KiB phát hiện đúng 3 lá hỏng.">
+    <!-- ==================== SLIDE 10: MRK SOLUTION + MERKLE SIMULATOR ==================== -->
+    <section class="slide" data-title="MRK (1/2) — Giải pháp & Mô phỏng Cây Merkle" data-note="Bấm '0 chunk hỏng': cả hai bản chỉ xin phần đuôi còn thiếu. Bấm '1 chunk hỏng': lá 2 đổi đỏ, đường hash lên gốc đỏ theo; croc gốc không thấy lúc resume, cuối phiên hash cả file sai nên phải gửi lại cả file ở vòng 2 (150%), còn MRK xin đúng lá 2 ngay trong vòng 1 (62.5%). Nhắc: đây là minh họa 8 chunk; file thật 800 MiB có 25,600 lá.">
       <div class="slide-head">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Cải tiến 3 · MRK (Lương Hiển Long) — Khung mẫu</div>
-            <h2>Cây Merkle <code>SHA-256</code> &amp; Truyền lại Chọn lọc Chunk hỏng</h2>
+            <div class="kicker">Cải tiến 3 · MRK (Lương Hiển Long)</div>
+            <h2>Resume Kiểm chứng Merkle &amp; Sửa đúng Chunk hỏng</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — Học theo mẫu Slide 4</span>
+        <span class="pill sky">Opt-in <code>--merkle-resume</code> · PAKE <code>merkle-chunk-resume-v1</code></span>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">🌳</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 10 — Mô phỏng Cây Merkle <code>32 KiB</code> &amp; Sửa Chọn lọc</h3>
-        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Sẽ có nút bấm giả lập làm hỏng chunk trên cây Merkle để thấy nhánh hash đổi màu và gọi <code>TypeChunkRepairRequest → SCH.ReenqueueRanges</code>.</p>
+
+      <div class="cmp-sol-grid">
+        <div style="display: flex; flex-direction: column; gap: 12px; min-height: 0;">
+          <div class="box sun">
+            <div class="box-title">🎯 croc gốc vướng ở đâu?</div>
+            <p style="font-size: 13.4px; line-height: 1.45; font-weight: 600;">Khi resume, croc gốc chỉ coi chunk <strong>toàn byte <code>0x00</code></strong> là còn thiếu và chỉ băm <strong>cả file một lần ở cuối</strong>. Chunk đã ghi mà bị hỏng thì không ai thấy, đến cuối hash sai là phải <strong>gửi lại 100% file</strong>.</p>
+          </div>
+
+          <div class="box" style="flex: 1;">
+            <div class="box-title">🔧 Thêm mới &amp; Sửa đổi ở đâu?</div>
+            <div class="file-chips">
+              <span class="f-chip add">+ merkle/merkle.go</span>
+              <span class="f-chip add">+ merkle/resume.go</span>
+              <span class="f-chip add">+ croc/merkle_resume.go</span>
+              <span class="f-chip mod">✎ croc.go (receiveData)</span>
+              <span class="f-chip mod">✎ message.go (3 bản tin)</span>
+            </div>
+            <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 12.8px; font-weight: 600; margin-top: 2px;">
+              <li><strong>Cây SHA-256</strong> mỗi lá <code>32 KiB</code> (RFC 6962: lá <code>0x00</code>, nút <code>0x01</code>); 800 MiB = 25,600 lá = 800 KiB hash.</li>
+              <li><strong>Manifest</strong> gửi theo lô <code>4,096</code> lá/bản tin → 7 bản tin cho 800 MiB.</li>
+              <li><strong>Resume:</strong> <code>ScanResumeFile</code> băm song song file dở dang, gom <em>thiếu ∪ hỏng</em> vào 1 lần xin.</li>
+              <li><strong>Khi nhận:</strong> kiểm từng chunk sau giải nén CMP; hỏng thì xin lại đúng chunk đó qua <code>ReenqueueRanges</code> của SCH, tối đa 3 vòng.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Live Merkle Simulator -->
+        <div class="box tint" style="min-height: 0;">
+          <div class="box-title">🌳 Mô phỏng: cắt ở 50% rồi resume (file 8 chunk)</div>
+          <div class="sim-tabs">
+            <button class="mrk-btn active" data-mrk="0">✅ 0 chunk hỏng</button>
+            <button class="mrk-btn" data-mrk="1">💥 1 chunk hỏng</button>
+            <button class="mrk-btn" data-mrk="3">💥 3 chunk hỏng</button>
+          </div>
+
+          <div class="sim-stage">
+            <div class="mtree" id="mrkTree"></div>
+            <div class="mrk-legend">
+              <span><i class="sw ok"></i>khớp hash</span>
+              <span><i class="sw bad"></i>hỏng / hash lệch</span>
+              <span><i class="sw miss"></i>chưa nhận (sau khi cắt)</span>
+            </div>
+            <div class="mrk-compare">
+              <div class="mrk-row">
+                <div class="mrk-lbl">croc gốc</div>
+                <div class="mrk-bar"><div class="mrk-fill base" id="mrkBaseFill"></div></div>
+                <div class="mrk-val" id="mrkBaseVal"></div>
+              </div>
+              <div class="mrk-row">
+                <div class="mrk-lbl">MRK</div>
+                <div class="mrk-bar"><div class="mrk-fill new" id="mrkNewFill"></div></div>
+                <div class="mrk-val" id="mrkNewVal"></div>
+              </div>
+            </div>
+            <div class="sim-output">
+              <span id="mrkOutLeft"></span>
+              <span id="mrkOutRight" style="color: var(--sun);"></span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="slide-foot"><span>Cải tiến 3 · Sẽ hoàn thiện đồng bộ sau khi duyệt phong cách mới</span><span>Slide 10 / 13</span></div>
+
+      <div class="slide-foot"><span>Cải tiến 3 · Mô phỏng minh họa 8 chunk; file thật 800 MiB có 25,600 lá · số đo thật ở slide sau</span><span>Slide 10 / 13</span></div>
     </section>
 
-    <section class="slide" data-title="MRK (2/2) — Kết quả & Trade-off [Khung chờ]" data-note="Khung Slide 11 cho Long: biểu đồ mrk.png (149% / 2 vòng -> 48-50% / 1 vòng, tiết kiệm ~800 MiB) + Trade-off +0.28s khi 0 chunk hỏng.">
-      <div class="slide-head">
+    <!-- ==================== SLIDE 11: MRK RESULTS & TRADE-OFF ==================== -->
+    <section class="slide" data-title="MRK (2/2) — Kết quả & Trade-off" data-note="Chỉ vào cặp cột xanh/cam ở từng mốc: 0 chunk hỏng hai bên ngang nhau (~49% là phần đuôi còn thiếu); từ 1 chunk hỏng croc gốc vọt lên ~149% vì phải tải lại cả file ở vòng 2, còn MRK giữ ~48–50% trong 1 vòng. Bấm 'Log resume Bài 4' để chỉ dòng valid=13322 missing=12275 corrupt=3. Trade-off: chậm hơn ~0.27 s khi không có chunk hỏng.">
+      <div class="slide-head" style="margin-bottom: 10px; padding-bottom: 8px;">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Cải tiến 3 · MRK (Lương Hiển Long) — Kết quả &amp; Trade-off</div>
-            <h2>Tiết kiệm ~800 MiB Lưu lượng Truyền lại khi Hỏng Chunk</h2>
+            <div class="kicker sky">Cải tiến 3 · MRK — Kết quả &amp; Trade-off</div>
+            <h2>Cắt ở ~50% + làm hỏng N chunk: lượng phải gửi lại</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — Học theo mẫu Slide 6 &amp; 7</span>
+        <div class="view-bar" style="margin: 0;">
+          <button class="toggle-btn active" data-view="mrksum">⊞ Benchmark 800 MiB</button>
+          <button class="toggle-btn sky" data-view="mrklog">🖥️ Log resume Bài 4</button>
+        </div>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">🛡️</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 11 — Biểu đồ <code>mrk.png</code> &amp; Phân tích Trade-off</h3>
-        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">So sánh <code>148.6–149.3% (2 vòng) → 47.7–49.9% (1 vòng)</code> · Nhanh hơn <strong>26–29%</strong> · Trade-off chi phí băm <code>+0.28s</code> khi 0 chunk hỏng.</p>
+
+      <div class="sch-res-grid">
+        <div style="display: flex; min-height: 0;">
+          <div class="view-pane active" id="view-mrksum">
+            <div class="chart-card" style="flex: 1;" data-zoom="./long/assets/mrk.png">
+              <img src="./long/assets/mrk.png" alt="Lượng gửi lại và thời gian resume">
+              <div class="chart-cap">Trái: byte gửi lại (% file) · Phải: thời gian resume — xanh = croc gốc, cam = MRK · Click để phóng to</div>
+            </div>
+          </div>
+          <div class="view-pane" id="view-mrklog">
+            <div class="chart-card" style="flex: 1;" data-zoom="./long/assets/bai4_c4_1_resume_offset_log.png">
+              <img src="./long/assets/bai4_c4_1_resume_offset_log.png" alt="Log resume Bài 4">
+              <div class="chart-cap">Bài 4 thật: <code>valid=13322 missing=12275 corrupt=3</code> → chỉ xin lại 12,278 chunk · Click để phóng to</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 9px; min-height: 0;">
+          <div class="kpi">
+            <div>
+              <div class="k-lbl">GỬI LẠI KHI 1–5 CHUNK HỎNG</div>
+              <div class="k-sub">croc gốc 148.6–149.3% → MRK 47.7–49.9% file</div>
+            </div>
+            <div class="k-val" style="color: var(--coral);">−800 MiB</div>
+          </div>
+          <div class="kpi">
+            <div>
+              <div class="k-lbl">SỐ VÒNG TRUYỀN</div>
+              <div class="k-sub">croc gốc phải tải lại cả file ở vòng 2</div>
+            </div>
+            <div class="k-val" style="color: #1f6fd6;">2 → 1</div>
+          </div>
+          <div class="kpi">
+            <div>
+              <div class="k-lbl">THỜI GIAN RESUME</div>
+              <div class="k-sub">2.20–2.30 s → 1.63–1.64 s</div>
+            </div>
+            <div class="k-val" style="color: var(--croc-dark);">−26–29%</div>
+          </div>
+
+          <div class="box" style="padding: 10px 14px; gap: 5px;">
+            <div class="box-title" style="font-size: 14px;">💡 3 nhận xét</div>
+            <div style="font-size: 12.4px; font-weight: 600; line-height: 1.4;">
+              <strong>1. Xu hướng:</strong> cột croc gốc nhảy từ ~49% lên ~149% ngay khi có 1 chunk hỏng; cột MRK đứng yên ~48–50% ở mọi mốc.<br>
+              <strong>2. Rõ nhất từ 1 chunk hỏng:</strong> MRK chỉ bù <code>N × 32 KiB</code> trong vòng 1, croc gốc gửi lại cả 800 MiB.<br>
+              <strong>3. Ít chênh ở 0 chunk hỏng:</strong> cả hai chỉ xin ~49% phần đuôi còn thiếu.
+            </div>
+          </div>
+
+          <div class="box sun" style="padding: 10px 14px; gap: 5px; flex: 1;">
+            <div class="box-title" style="font-size: 14px;">⚖️ Trade-off &amp; Kết luận</div>
+            <div style="font-size: 12.4px; font-weight: 600; line-height: 1.4;">
+              Đổi thời gian băm SHA-256 + 800 KiB manifest lấy khả năng sửa đúng chunk hỏng.<br>
+              • <strong>Chi phí:</strong> không có chunk hỏng thì resume chậm hơn <code>~0.27 s</code> (<code>1.29 → 1.57 s</code>).<br>
+              • <strong>Xứng đáng:</strong> chỉ cần 1 chunk hỏng là tiết kiệm <strong>~800 MiB</strong> và 1 vòng truyền.<br>
+              ✅ <strong>Toàn vẹn từ mức cả file lên từng chunk 32 KiB;</strong> peer cũ vẫn dùng cách cũ.
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="slide-foot"><span>Cải tiến 3 · Chờ ghép biểu đồ MRK-06</span><span>Slide 11 / 13</span></div>
+
+      <div class="slide-foot"><span>INT-05 · Windows 11 · relay 127.0.0.1 · file ngẫu nhiên 800 MiB · cắt ở ~50% · N ∈ {0, 1, 3, 5} · 3 lượt, lấy trung vị</span><span>Slide 11 / 13</span></div>
     </section>
 
-    <section class="slide" data-title="Kiểm chứng Tích hợp & Demo CLI" data-note="Khung Slide 12 cho Đức (INT-04): 4 integration tests và 3 lệnh chạy demo trực tiếp.">
+    <!-- ==================== SLIDE 12: INTEGRATION TESTS & LIVE DEMO ==================== -->
+    <section class="slide" data-title="Kiểm chứng Tích hợp & Demo CLI" data-note="Nói 3 ý: (1) 4 test tích hợp chạy cả 3 cải tiến cùng lúc và với binary croc 11.6.6 thật, xanh cả khi bật -race; (2) test bắt được 1 lỗi thật khi ghép: bật SCH dynamic thì chunk Merkle gửi lại bị coi là trùng và lượt sửa treo, đã sửa bằng unmarkReceivedChunkRanges; (3) chạy demo theo 3 thẻ bên phải. Cờ chung đặt TRƯỚC lệnh send.">
       <div class="slide-head">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Tích hợp &amp; Demo · INT (Lê Thành Đức)</div>
-            <h2>Kiểm chứng Toàn hệ thống &amp; 3 Kịch bản Demo Trực tiếp</h2>
+            <div class="kicker">Tích hợp &amp; Demo · INT (Lê Thành Đức)</div>
+            <h2>Ghép 3 Cải tiến, Kiểm chứng Tương thích &amp; Demo Trực tiếp</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — INT-04 &amp; Live Demo</span>
+        <span class="pill">4/4 test tích hợp xanh · <code>-race</code> sạch · CI xanh</span>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">🧪</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 12 — Ma trận <code>TestUpgrade*</code> (<code>New↔Base</code>, <code>-race</code>) &amp; Terminal Demo</h3>
-        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Tóm tắt 4 test tích hợp xanh 100% và 3 câu lệnh copy-paste chạy demo trực tiếp cho <code>CMP</code>, <code>SCH</code>, <code>MRK</code>.</p>
+
+      <div class="int-grid">
+        <div style="display: flex; flex-direction: column; gap: 12px; min-height: 0;">
+          <table class="mini-tbl">
+            <thead>
+              <tr><th>Test tích hợp (<code>integration_upgrade_test.go</code>)</th><th>Kiểm tra gì</th><th>KQ</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>AllFeaturesTogether</code></td><td>Bật cả CMP + SCH + MRK, luồng 0 bị bóp; đủ 3 loại telemetry, SHA-256 khớp</td><td>✅</td></tr>
+              <tr><td><code>FallsBackWithLegacyPeer</code></td><td>Peer tắt tính năng, cả 2 chiều → tự lùi về <code>static</code>, không Merkle</td><td>✅</td></tr>
+              <tr><td><code>MerkleRepairsChunkCorruptedInTransit</code></td><td>1 chunk hỏng giữa đường khi bật dynamic + nén → đúng 1 vòng sửa, gửi lại đúng 32 KiB</td><td>✅</td></tr>
+              <tr><td><code>CompatWithCrocBase</code></td><td>Với <strong>binary croc 11.6.6 thật</strong>: mới → gốc và gốc → mới</td><td>✅</td></tr>
+            </tbody>
+          </table>
+
+          <div class="box sun" style="padding: 11px 15px; gap: 5px;">
+            <div class="box-title" style="font-size: 14px;">🐞 Lỗi thật test bắt được khi ghép</div>
+            <div style="font-size: 12.8px; font-weight: 600; line-height: 1.42;">
+              Bật SCH <code>dynamic</code>: chunk Merkle xin gửi lại bị bộ lọc trùng của SCH coi là đã nhận → lượt sửa <strong>treo vĩnh viễn</strong>. Sửa: bỏ đánh dấu chunk hỏng (<code>unmarkReceivedChunkRanges</code>) trước khi xin lại → sửa xong trong <code>0.15 s</code>.
+            </div>
+          </div>
+
+          <div class="box tint" style="padding: 11px 15px; gap: 5px; flex: 1;">
+            <div class="box-title" style="font-size: 14px;">🧱 Hạ tầng chung (INT-01 → INT-05)</div>
+            <div style="font-size: 12.8px; font-weight: 600; line-height: 1.42;">
+              • 3 cờ PAKE, cờ CLI, 3 bản tin Merkle, telemetry JSONL <code>--metrics-out</code> dùng chung.<br>
+              • Bộ dữ liệu text / ZIP / random 800 MiB / mixed + <code>croc-base</code> 11.6.6 để đối chứng.<br>
+              • 3 script đo + vẽ biểu đồ; benchmark chính thức cấp số liệu cho slide 9 và 11.
+            </div>
+          </div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 10px; min-height: 0;">
+          <div class="demo-card">
+            <div class="demo-head"><span class="demo-tag">CMP</span>Nén thích ứng: xem codec từng chunk</div>
+            <pre class="cmd">croc --adaptive-compress --metrics-out cmp.jsonl send dataset_text_200MB.log
+CROC_SECRET=&lt;mã&gt; croc --metrics-out cmp-recv.jsonl</pre>
+            <div class="demo-see">Xem: <code>chunk_compress</code> ghi codec và mức nén từng chunk; thử file ZIP thì không chunk nào bị nén.</div>
+          </div>
+          <div class="demo-card">
+            <div class="demo-head"><span class="demo-tag sky">SCH</span>Bóp luồng 0, so static với dynamic</div>
+            <pre class="cmd">croc --sched static  --debug-throttle-worker 0:32k send testfile_800MB.bin
+croc --sched dynamic --debug-throttle-worker 0:32k --metrics-out sch.jsonl send testfile_800MB.bin</pre>
+            <div class="demo-see">Mỗi lần, bên nhận: <code>CROC_SECRET=&lt;mã&gt; croc</code>. Xem thời gian xong và <code>stolen_chunks</code>.</div>
+          </div>
+          <div class="demo-card">
+            <div class="demo-head"><span class="demo-tag coral">MRK</span>Cắt giữa chừng, làm hỏng 3 chunk, resume</div>
+            <pre class="cmd">CROC_SECRET=&lt;mã&gt; croc --merkle-resume --debug send testfile_800MB.bin   # A
+CROC_SECRET=&lt;mã&gt; croc --merkle-resume --debug               # B: Ctrl+C ở ~50%
+python scripts/bench_merkle_resume.py --corrupt testfile_800MB.bin --chunks 3   # B
+# Chạy lại lệnh A; lệnh B thêm --overwrite để resume</pre>
+            <div class="demo-see">Xem: dòng <code>merkle resume scan: valid=… missing=… corrupt=3</code>.</div>
+          </div>
+        </div>
       </div>
-      <div class="slide-foot"><span>Croc_Team-2 · Kiểm thử tích hợp</span><span>Slide 12 / 13</span></div>
+
+      <div class="slide-foot"><span>Cờ chung luôn đặt trước lệnh <code>send</code> · Windows PowerShell: <code>$env:CROC_SECRET="&lt;mã&gt;"; croc ...</code></span><span>Slide 12 / 13</span></div>
     </section>
 
-    <section class="slide" data-title="Tổng kết 3 Cải tiến & Q&A" data-note="Slide kết: 1 bảng tổng kết siêu gọn + Hạn chế & Hướng phát triển + Cảm ơn.">
+    <!-- ==================== SLIDE 13: SUMMARY & Q&A ==================== -->
+    <section class="slide" data-title="Tổng kết 3 Cải tiến & Q&A" data-note="Đọc theo hàng của bảng: mỗi cải tiến thắng ở tình huống nào, bao nhiêu, đổi lại gì. Chốt: cả 3 cùng chạy được, gặp croc gốc tự lùi về hành vi cũ. Hạn chế lớn nhất: đo trên localhost/VM, chưa có mạng thật mất gói. Sau đó mời hội đồng đặt câu hỏi.">
       <div class="slide-head">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Tổng kết Đồ án · Croc_Team-2</div>
-            <h2>Tổng hợp Hiệu quả, Hạn chế &amp; Hướng Phát triển</h2>
+            <div class="kicker">Tổng kết · Croc_Team-2</div>
+            <h2>3 Cải tiến: Thắng ở đâu, Bao nhiêu, Đổi lại gì</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — Tổng kết &amp; Q&amp;A</span>
+        <span class="pill sun">Cả 3 chạy cùng nhau · tương thích ngược croc 11.6.6</span>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">🐊</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 13 — Bảng 3 Cải tiến · Hạn chế · Q&amp;A</h3>
-        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Sẽ chốt 1 bảng đối chiếu 3 cải tiến (<em>Thắng ở đâu · Bao nhiêu · Trade-off</em>) + hướng mở rộng (<code>zstd</code>, RTT-aware work-steal, cache cây Merkle).</p>
+
+      <table class="mini-tbl sum-tbl">
+        <thead>
+          <tr><th>Cải tiến</th><th>Thắng khi nào</th><th>Kết quả nổi bật</th><th>Đổi lại</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. CMP</strong> · Nén thích ứng theo chunk</td>
+            <td>Mạng là nút thắt; dữ liệu nén được hoặc trộn lẫn</td>
+            <td>WAN 80 Mbps, 1000 MiB: <strong>Text +16.1%</strong>, <strong>Mixed +8.3%</strong> throughput; ZIP giữ nguyên (+0.1%)</td>
+            <td>CPU sender tăng; localhost không nghẽn: Text chậm 6%</td>
+          </tr>
+          <tr>
+            <td><strong>2. SCH</strong> · Lập lịch động &amp; work-stealing</td>
+            <td>Một luồng TCP bị nghẽn</td>
+            <td>Bóp 32 KiB/s: <strong>−32.5% thời gian</strong>, ngang croc gốc không bóp</td>
+            <td>Gửi lặp 3–17 chunk / 25,600; CPU sender +0.05 s</td>
+          </tr>
+          <tr>
+            <td><strong>3. MRK</strong> · Resume kiểm chứng Merkle</td>
+            <td>Bị cắt giữa chừng và có chunk hỏng trên đĩa</td>
+            <td>1–5 chunk hỏng: gửi lại <strong>~49% thay vì ~149%</strong>, 1 vòng thay vì 2, resume <strong>−26–29%</strong></td>
+            <td>Không có chunk hỏng: chậm hơn ~0.27 s</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="grid-2" style="margin-top: 14px; flex: 1;">
+        <div class="box" style="gap: 6px;">
+          <div class="box-title">🔍 Hạn chế</div>
+          <div class="sum-box">
+            • Phần lớn số đo trên một máy (relay localhost) hoặc VM CI có <code>tc netem</code>; chưa đo Internet thật có mất gói.<br>
+            • SCH: luồng chậm giả lập ở tầng ứng dụng, croc gốc chỉ có số không bóp.<br>
+            • SCH và MRK mới chạy 3 lượt mỗi cấu hình.
+          </div>
+        </div>
+        <div class="box tint" style="gap: 6px;">
+          <div class="box-title">🚀 Hướng phát triển</div>
+          <div class="sum-box">
+            • Đo cả 3 cải tiến giữa hai máy thật, RTT lớn, có mất gói; bóp bằng <code>tc</code> cho cả croc gốc.<br>
+            • CMP thêm <code>zstd</code>; SCH chỉnh ngưỡng lấy lại chunk theo RTT.<br>
+            • MRK lưu cây đã kiểm xuống đĩa để lần resume sau khỏi băm lại.
+          </div>
+        </div>
       </div>
-      <div class="slide-foot"><span>Cảm ơn thầy và hội đồng đã lắng nghe!</span><span>Slide 13 / 13</span></div>
+
+      <div class="thanks">🐊 Cảm ơn thầy và hội đồng đã lắng nghe · Mời đặt câu hỏi</div>
+
+      <div class="slide-foot"><span>Mã nguồn: github.com/Horuzyn/Croc_Team-2</span><span>Slide 13 / 13</span></div>
     </section>
 
     <div class="progress-bar" id="progressBar"></div>
@@ -1681,15 +2066,182 @@
   });
 
   /* Slide 6: Chart view switcher */
-  const viewBtns = document.querySelectorAll("[data-view]");
-  const viewPanes = document.querySelectorAll(".view-pane");
-  viewBtns.forEach((btn) => {
+  // Mỗi slide có bộ nút riêng: chỉ đổi biểu đồ trong chính slide chứa nút.
+  document.querySelectorAll("[data-view]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      viewBtns.forEach((b) => b.classList.remove("active"));
+      const scope = btn.closest(".slide");
+      scope.querySelectorAll("[data-view]").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
-      viewPanes.forEach((p) => p.classList.toggle("active", p.id === "view-" + btn.dataset.view));
+      scope.querySelectorAll(".view-pane").forEach((p) => p.classList.toggle("active", p.id === "view-" + btn.dataset.view));
     });
   });
+
+  /* Slide 8: SCH work-stealing simulator (minh họa cơ chế, không phải số đo) */
+  const SCH = { chunks: 24, fast: 20, slow: 120, midMul: 3, tailFactor: 2, tickMs: 20 };
+
+  function makeSchSim(mode) {
+    const dur = [SCH.slow, SCH.fast, SCH.fast, SCH.fast];
+    const chunks = Array.from({ length: SCH.chunks }, () => ({ done: false, by: -1, stolen: false, primary: -1, start: 0, stealer: -1 }));
+    const workers = dur.map(() => ({ chunk: -1, start: 0, end: 0, stolen: false, delivered: 0, steals: 0, blocked: false }));
+    const sim = { mode, t: 0, next: 0, doneCount: 0, chunks, workers, finished: false };
+
+    function pick(w) {
+      if (mode === "static") return sim.next < SCH.chunks ? { c: sim.next++, stolen: false } : null;
+      const healthy = 3;
+      if (w === 0) {
+        // Luồng chậm: không nhận chunk mới khi file sắp hết (tail protection).
+        return SCH.chunks - sim.next > SCH.tailFactor * healthy ? { c: sim.next++, stolen: false } : null;
+      }
+      // Giữa phiên: lấy lại chunk đã bay quá 3 × trung vị.
+      let victim = chunks.findIndex((c) => !c.done && c.primary >= 0 && c.primary !== w && c.stealer < 0 && sim.t - c.start > SCH.midMul * SCH.fast);
+      if (victim < 0 && sim.next < SCH.chunks) return { c: sim.next++, stolen: false };
+      // Cuối phiên: hết chunk mới thì lấy ngay chunk của luồng chậm.
+      if (victim < 0) victim = chunks.findIndex((c) => !c.done && c.primary === 0 && c.stealer < 0);
+      if (victim < 0) return null;
+      chunks[victim].stealer = w;
+      return { c: victim, stolen: true };
+    }
+
+    sim.step = () => {
+      if (sim.finished) return;
+      workers.forEach((wk, w) => {
+        if (wk.chunk >= 0 && sim.t >= wk.end) {
+          const c = chunks[wk.chunk];
+          if (!c.done) { c.done = true; c.by = w; c.stolen = wk.stolen; sim.doneCount++; wk.delivered++; }
+          wk.chunk = -1;
+        }
+      });
+      if (sim.doneCount >= SCH.chunks) { sim.finished = true; return; }
+      [1, 2, 3, 0].forEach((w) => {
+        const wk = workers[w];
+        wk.blocked = false;
+        if (wk.chunk >= 0) return;
+        const p = pick(w);
+        if (!p) { wk.blocked = mode === "dynamic" && w === 0 && sim.next < SCH.chunks; return; }
+        wk.chunk = p.c; wk.start = sim.t; wk.end = sim.t + dur[w]; wk.stolen = p.stolen;
+        if (p.stolen) wk.steals++;
+        else { chunks[p.c].primary = w; chunks[p.c].start = sim.t; }
+      });
+      sim.t++;
+    };
+    return sim;
+  }
+
+  function schTotal(mode) {
+    const sim = makeSchSim(mode);
+    while (!sim.finished && sim.t < 10000) sim.step();
+    return sim.t / SCH.fast;
+  }
+
+  const schLanes = document.getElementById("schLanes");
+  const schGrid = document.getElementById("schGrid");
+  const schClock = document.getElementById("schClock");
+  const schOutLeft = document.getElementById("schOutLeft");
+  const schOutRight = document.getElementById("schOutRight");
+  const schNames = ["Luồng 0 · bị bóp", "Luồng 1", "Luồng 2", "Luồng 3"];
+  const schTimes = { static: schTotal("static"), dynamic: schTotal("dynamic") };
+  let schTimer = null;
+
+  schLanes.innerHTML = schNames.map((name, w) => `
+    <div class="lane${w === 0 ? " slow" : ""}">
+      <div class="lane-name">${name}</div>
+      <div class="lane-track"><div class="lane-fill" id="schFill${w}"></div><div class="lane-label" id="schLabel${w}">—</div></div>
+      <div class="lane-stat" id="schStat${w}"></div>
+    </div>`).join("");
+  schGrid.innerHTML = Array.from({ length: SCH.chunks }, (_, i) => `<div class="chunk" id="schChunk${i}">${i + 1}</div>`).join("");
+
+  function renderSch(sim) {
+    sim.workers.forEach((wk, w) => {
+      const fill = document.getElementById("schFill" + w);
+      const label = document.getElementById("schLabel" + w);
+      let text = "rảnh";
+      let width = 0;
+      if (wk.chunk >= 0) {
+        width = Math.min(100, ((sim.t - wk.start) / (wk.end - wk.start)) * 100);
+        if (sim.chunks[wk.chunk].done) text = `gửi dư #${wk.chunk + 1} (bản lấy lại đã tới)`;
+        else text = `chunk #${wk.chunk + 1}` + (wk.stolen ? " ↺ lấy lại" : "");
+      } else if (wk.blocked) {
+        text = "nghỉ: file sắp hết";
+      } else if (!sim.finished && w !== 0 && sim.next >= SCH.chunks) {
+        text = "rảnh, đứng chờ luồng 0";
+      }
+      fill.style.width = width + "%";
+      fill.classList.toggle("steal", wk.chunk >= 0 && wk.stolen);
+      label.textContent = text;
+      document.getElementById("schStat" + w).textContent = `giao ${wk.delivered}` + (wk.steals ? ` · lấy lại ${wk.steals}` : "");
+    });
+    sim.chunks.forEach((c, i) => {
+      const flying = !c.done && sim.workers.some((wk) => wk.chunk === i);
+      document.getElementById("schChunk" + i).className = "chunk" + (c.done ? ` w${c.by}` + (c.stolen ? " stolen" : "") : flying ? " flying" : "");
+    });
+    schClock.textContent = `t = ${(sim.t / SCH.fast).toFixed(1)} đơn vị`;
+  }
+
+  function runSchSim(mode) {
+    clearInterval(schTimer);
+    document.querySelectorAll(".sch-btn").forEach((b) => b.classList.toggle("active", b.dataset.sch === mode));
+    const sim = makeSchSim(mode);
+    schOutLeft.textContent = mode === "static" ? "Static: chunk đã giao cho luồng 0 thì chỉ luồng 0 gửi được." : "Dynamic: luồng nhanh lấy lại chunk kẹt ở luồng 0.";
+    schOutRight.textContent = "";
+    schTimer = setInterval(() => {
+      sim.step();
+      renderSch(sim);
+      if (sim.finished) {
+        clearInterval(schTimer);
+        const s = schTimes.static, d = schTimes.dynamic;
+        schOutLeft.textContent = `Xong: Static ${s.toFixed(1)} · Dynamic ${d.toFixed(1)} đơn vị`;
+        schOutRight.textContent = `→ Dynamic nhanh hơn ${Math.round((1 - d / s) * 100)}%`;
+      }
+    }, SCH.tickMs);
+  }
+  document.querySelectorAll(".sch-btn").forEach((btn) => btn.addEventListener("click", () => runSchSim(btn.dataset.sch)));
+  renderSch(makeSchSim("static"));
+  schClock.textContent = "Bấm một chế độ để chạy";
+
+  /* Slide 10: MRK Merkle simulator (minh họa file 8 chunk, cắt ở 50%) */
+  const mrkTree = document.getElementById("mrkTree");
+  const MRK_CORRUPT = { 0: [], 1: [2], 3: [1, 3, 4] };
+  const MRK_RECEIVED = 4; // đã nhận chunk 1–4 trước khi bị cắt
+
+  function renderMrk(n) {
+    const bad = new Set(MRK_CORRUPT[n]);
+    const leaf = (i) => (i > MRK_RECEIVED ? "miss" : bad.has(i) ? "bad" : "ok");
+    const state = (lo, hi) => {
+      const all = [];
+      for (let i = lo; i <= hi; i++) all.push(leaf(i));
+      return all.includes("bad") ? "bad" : all.includes("miss") ? "miss" : "ok";
+    };
+    let html = "";
+    for (const size of [8, 4, 2, 1]) {
+      for (let lo = 1; lo <= 8; lo += size) {
+        const hi = lo + size - 1;
+        const label = size === 8 ? "Root" : size === 1 ? `C${lo}` : `H${lo}–${hi}`;
+        html += `<div class="mnode span${size} ${state(lo, hi)}">${label}</div>`;
+      }
+    }
+    mrkTree.innerHTML = html;
+
+    const basePct = n ? 150 : 50;
+    const newChunks = MRK_RECEIVED + n;
+    const newPct = (newChunks / 8) * 100;
+    document.getElementById("mrkBaseFill").style.width = (basePct / 150) * 100 + "%";
+    document.getElementById("mrkNewFill").style.width = (newPct / 150) * 100 + "%";
+    document.getElementById("mrkBaseVal").textContent = `${n ? "4 + 8 = 12" : "4"} chunk · ${basePct}% · ${n ? 2 : 1} vòng`;
+    document.getElementById("mrkNewVal").textContent = `${n ? `4 + ${n} = ${newChunks}` : "4"} chunk · ${newPct}% · 1 vòng`;
+    document.getElementById("mrkOutLeft").textContent = n
+      ? "croc gốc không thấy chunk hỏng → cuối phiên hash cả file sai → tải lại cả file"
+      : "Không có chunk hỏng: cả hai chỉ xin 4 chunk còn thiếu";
+    document.getElementById("mrkOutRight").textContent = n
+      ? `→ MRK xin đúng ${n} chunk hỏng`
+      : "→ MRK tốn thêm bước băm";
+  }
+  document.querySelectorAll(".mrk-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".mrk-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderMrk(Number(btn.dataset.mrk));
+    });
+  });
+  renderMrk(0);
 
   /* Zoom Lightbox */
   document.querySelectorAll(".chart-card").forEach((card) => {
