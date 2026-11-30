@@ -85,17 +85,17 @@ flowchart LR
 
 ## 5. Danh sách Tasks Chi tiết của Đức (`INT-01` → `INT-06`)
 
-- [ ] **`INT-01`: Thiết lập Shared Contracts, CLI Flags & Telemetry Sink** *(Ngày 1)*
+- [x] **`INT-01`: Thiết lập Shared Contracts, CLI Flags & Telemetry Sink** *(Ngày 1)*
   - **Mô tả kỹ thuật:** Khai báo 3 hằng số PAKE feature và 3 `message.Type` mới trong [message.go](../croc-main/src/message/message.go); bổ sung CLI flags vào [cli.go](../croc-main/src/cli/cli.go); viết `src/telemetry/metrics.go` ghi JSONL thread-safe.
   - **Phụ thuộc:** Thống nhất spec cuối cùng với **Nam (`CMP-01`)**, **Sơn (`SCH-01`)**, **Long (`MRK-01`)** đầu ngày 1.
   - **Tiêu chí hoàn thành (DoD):** `dev` build sạch, `go test ./src/cli ./src/message` pass 100%, cả 3 thành viên khác tách nhánh làm việc ngay được.
 
-- [ ] **`INT-02`: Chuẩn bị Môi trường Lab, Dataset Chuẩn & Binary Baseline** *(Ngày 1)*
+- [x] **`INT-02`: Chuẩn bị Môi trường Lab, Dataset Chuẩn & Binary Baseline** *(Ngày 1)*
   - **Mô tả kỹ thuật:** Viết `scripts/gen-datasets.sh` sinh 4 bộ file kiểm thử: `testfile_800MB.bin` (`/dev/urandom` đúng quy định [Doc_1.md](../Doc_1.md#L53-L61)), `dataset_text_200MB.log`, `dataset_compressed_200MB.zip`, `dataset_mixed_200MB.bin` kèm SHA-256 manifest. Build `bin/croc-base` từ commit gốc `croc-main`.
   - **Phụ thuộc:** Độc lập.
   - **Tiêu chí hoàn thành (DoD):** Một lệnh chạy sinh đủ bộ dataset chuẩn và file checksum đối chứng cho toàn team.
 
-- [ ] **`INT-03`: Xây dựng Bộ Script Benchmark & Fault Injection (`Doc_2`)** *(Ngày 2–3)*
+- [x] **`INT-03`: Xây dựng Bộ Script Benchmark & Fault Injection (`Doc_2`)** *(Ngày 2–3)*
   - **Mô tả kỹ thuật:** Tham khảo [benchmark-bundles.py](../croc-main/scripts/benchmark-bundles.py) và [TESTING.md](../croc-main/src/docs/TESTING.md) để viết:
     1. `bench_adaptive_compress.py`: đo MB/s và %CPU trên text, `.zip`, random.
     2. `bench_dynamic_sched.py`: dựng `ip netns` + `tc` bóp băng thông riêng 1 port TCP (vd: 9010) hoặc kích hoạt `--debug-throttle-worker`, ghi nhận JSONL từng luồng.
@@ -104,12 +104,12 @@ flowchart LR
   - **Phụ thuộc:** Khớp schema JSONL với **Nam**, **Sơn**, **Long**.
   - **Tiêu chí hoàn thành (DoD):** Chạy thử nghiệm trơn tru trên `bin/croc-base` và xuất file CSV/PNG mẫu.
 
-- [ ] **`INT-04`: Tích hợp Toàn bộ Nhánh, Kiểm thử E2E & Tương thích ngược** *(Ngày 3–4)*
+- [x] **`INT-04`: Tích hợp Toàn bộ Nhánh, Kiểm thử E2E & Tương thích ngược** *(Ngày 3–4)*
   - **Mô tả kỹ thuật:** Viết `integration_upgrade_test.go`; điều phối review và merge lần lượt `feat/cmp-adaptive` → `feat/sch-workstealing` → `feat/mrk-merkle-resume` vào `dev`; chạy ma trận tương thích (New↔New, New↔Base, Base↔New) và toàn bộ `go test -race`.
   - **Phụ thuộc:** Hoàn thành `CMP-04`, `SCH-04`, `MRK-05`.
   - **Tiêu chí hoàn thành (DoD):** **Code Freeze cuối Ngày 4** — toàn bộ unit + integration + `-race` pass 100%, không vỡ tương thích ngược.
 
-- [ ] **`INT-05`: Chạy Full Benchmark (`Doc_2`) & Thực nghiệm Lab Bài 1, Bài 3 (`Doc_1`)** *(Ngày 5)*
+- [x] **`INT-05`: Chạy Full Benchmark (`Doc_2`) & Thực nghiệm Lab Bài 1, Bài 3 (`Doc_1`)** *(Ngày 5)*
   - **Mô tả kỹ thuật:**
     1. Chạy chính thức 3 bộ Benchmark so sánh `croc-base` vs `croc-upgraded` (lặp 3 lần lấy trung vị), chuyển số liệu/biểu đồ cho Nam, Sơn, Long phân tích.
     2. Thực hiện **Bài 1 (C1.1–C1.3)**: chạy `--debug` ghi log 4 giai đoạn logic (Signaling, PAKE/SPAKE2, Discovery, Data channel).

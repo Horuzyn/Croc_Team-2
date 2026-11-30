@@ -1,0 +1,9 @@
+suite,profile,dataset,file,bytes,trials_total,trials_ok,median_seconds,median_mib_per_s,min_mib_per_s,max_mib_per_s,median_sender_cpu_s,median_receiver_cpu_s
+adaptive-compress,base,text,dataset_text_200MB.log,209715200,3,3,0.553523,361.321737,358.170102,364.679679,0.484375,1.515625
+adaptive-compress,upgraded,text,dataset_text_200MB.log,209715200,3,3,0.533489,374.890790,367.643072,376.455920,0.703125,1.468750
+adaptive-compress,base,zip,dataset_compressed_200MB.zip,209715320,3,3,0.339222,589.583870,580.354249,597.625559,0.187500,0.453125
+adaptive-compress,upgraded,zip,dataset_compressed_200MB.zip,209715320,3,3,0.346338,577.470227,536.437250,591.234931,0.218750,0.437500
+adaptive-compress,base,random,testfile_800MB.bin,838860800,3,3,0.940352,850.745072,805.045542,855.427420,0.828125,1.359375
+adaptive-compress,upgraded,random,testfile_800MB.bin,838860800,3,3,0.972377,822.726334,816.658027,836.250279,0.796875,1.265625
+adaptive-compress,base,mixed,dataset_mixed_200MB.bin,209715200,3,3,0.438690,455.903009,454.220893,460.778319,0.390625,1.000000
+adaptive-compress,upgraded,mixed,dataset_mixed_200MB.bin,209715200,3,3,0.456489,438.126946,436.231656,470.554909,0.578125,0.953125

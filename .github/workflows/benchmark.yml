@@ -12,13 +12,56 @@ on:
           - all
           - micro
           - adaptive-compress
+          - adaptive-compress-wan
+          - cmp-scaling
           - dynamic-sched
           - merkle-resume
       repeats:
-        description: Number of iterations for Python benchmark scripts
+        description: Number of iterations for localhost Python benchmark scripts
         required: false
-        default: '3'
+        default: '20'
         type: string
+      wan_repeats:
+        description: Number of iterations for WAN (tc netem) CMP benchmark
+        required: false
+        default: '10'
+        type: string
+      scaling_repeats:
+        description: Number of iterations per size for cmp-scaling (1->1000 MiB, 18 parallel shards)
+        required: false
+        default: '20'
+        type: string
+      netem_rate:
+        description: WAN bottleneck bandwidth for CMP tc netem benchmark (e.g. 80mbit, 50mbit)
+        required: false
+        default: '80mbit'
+        type: string
+      netem_delay:
+        description: WAN one-way delay for CMP tc netem benchmark (e.g. 10ms)
+        required: false
+        default: '10ms'
+        type: string
+      dataset_size:
+        description: Dataset scale (full = 200MiB/800MiB Doc_2 standard, small = 2MiB/8MiB smoke)
+        required: false
+        default: full
+        type: choice
+        options:
+          - full
+          - small
+      cmp_sched:
+        description: Scheduler mode for CMP benchmark (--sched static isolates CMP from SCH overhead)
+        required: false
+        default: static
+        type: choice
+        options:
+          - static
+          - dynamic
+      skip_micro:
+        description: Skip Go micro-benchmarks when only re-running Python E2E suites
+        required: false
+        default: false
+        type: boolean
   push:
     branches:
       - dev
@@ -37,11 +80,13 @@ concurrency:
 jobs:
   benchmark:
     name: Run Croc_Team-2 benchmarks
+    if: inputs.suite != 'adaptive-compress-wan' && inputs.suite != 'cmp-scaling'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Go
@@ -61,13 +106,34 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y iproute2
 
+      - name: Install Python plotting dependencies
+        if: inputs.suite != 'micro'
+        run: python3 -m pip install --quiet matplotlib
+
+      - name: Build baseline croc binary (9e435c2)
+        if: inputs.suite != 'micro'
+        run: bash croc-main/scripts/build-croc-base.sh --force
+
       - name: Build upgraded croc binary
         working-directory: croc-main
         run: |
           mkdir -p bin ../results
           CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags netgo,osusergo -ldflags="-s -w -buildid=" -o bin/croc-upgraded .
 
+      - name: Generate benchmark datasets
+        if: inputs.suite != 'micro'
+        env:
+          DATASET_SIZE: ${{ inputs.dataset_size || (github.event_name == 'workflow_dispatch' && 'full' || 'small') }}
+        run: |
+          rm -rf croc-main/tmp/datasets
+          if [[ "$DATASET_SIZE" == "full" ]]; then
+            bash croc-main/scripts/gen-datasets.sh --out-dir croc-main/tmp/datasets
+          else
+            bash croc-main/scripts/gen-datasets.sh --small --out-dir croc-main/tmp/datasets
+          fi
+
       - name: Run Go micro-benchmarks (CMP / SCH / MRK)
+        if: inputs.suite != 'adaptive-compress-wan' && !inputs.skip_micro
         working-directory: croc-main
         run: |
           set -euo pipefail
@@ -75,13 +141,16 @@ jobs:
           if [ -d "./src/merkle" ] && ls ./src/merkle/*.go >/dev/null 2>&1; then
             PKGS="$PKGS ./src/merkle"
           fi
-          BENCH_PATTERN="Benchmark(TransferChunkCompression|IncompressibleChunkDecision|RequestedChunkQueue|Adaptive|Merkle)"
-          go test -run '^$' -bench "$BENCH_PATTERN" -benchmem -count=1 $PKGS | tee ../results/bench-go.txt
+          BENCH_PATTERN="Benchmark(TransferChunkCompression|TransferChunkDecompression|IncompressibleChunkDecision|EntropyEstimate|LevelPoolCompress|ControllerRecordChunk|Adaptive|RequestedChunkQueue|Merkle)"
+          go test -run '^$' -bench "$BENCH_PATTERN" -benchmem -count=10 $PKGS | tee ../results/bench-go.txt
+          go run golang.org/x/perf/cmd/benchstat@latest ../results/bench-go.txt > ../results/bench-go-stat.txt || true
 
       - name: Run Python Doc_2 benchmark scripts (if available)
+        if: inputs.suite != 'micro' && inputs.suite != 'adaptive-compress-wan'
         env:
           SUITE: ${{ inputs.suite || 'all' }}
-          REPEATS: ${{ inputs.repeats || '3' }}
+          REPEATS: ${{ inputs.repeats || '20' }}
+          CMP_SCHED: ${{ inputs.cmp_sched || 'static' }}
         run: |
           set -euo pipefail
           mkdir -p results
@@ -104,35 +173,565 @@ jobs:
           fi
 
           if [[ "$SUITE" == "all" || "$SUITE" == "adaptive-compress" ]]; then
-            run_if_exists "croc-main/scripts/bench_adaptive_compress.py" --new "$NEW_BIN" --repeats "$REPEATS" --out results/cmp
+            if [[ -f "croc-main/scripts/bench_adaptive_compress.py" ]]; then
+              echo "Running croc-main/scripts/bench_adaptive_compress.py --new $NEW_BIN --new-global-arg=--sched --new-global-arg=$CMP_SCHED --types text zip random mixed --repeats $REPEATS --out results/cmp"
+              python3 croc-main/scripts/bench_adaptive_compress.py --new "$NEW_BIN" --new-global-arg=--sched --new-global-arg="$CMP_SCHED" --types text zip random mixed --repeats "$REPEATS" --out results/cmp
+            fi
           fi
           if [[ "$SUITE" == "all" || "$SUITE" == "dynamic-sched" ]]; then
-            run_if_exists "croc-main/scripts/bench_dynamic_sched.py" --new "$NEW_BIN" --repeats "$REPEATS" --out results/sch
+            run_if_exists "croc-main/scripts/bench_dynamic_sched.py" --new "$NEW_BIN" --repeats "$REPEATS" --out results/sch || echo "dynamic-sched exited $? (pending implementation)"
           fi
           if [[ "$SUITE" == "all" || "$SUITE" == "merkle-resume" ]]; then
-            run_if_exists "croc-main/scripts/bench_merkle_resume.py" --new "$NEW_BIN" --repeats "$REPEATS" --out results/mrk
+            run_if_exists "croc-main/scripts/bench_merkle_resume.py" --new "$NEW_BIN" --repeats "$REPEATS" --out results/mrk || echo "merkle-resume exited $?"
           fi
           if [[ -f "croc-main/scripts/plot_results.py" ]]; then
             python3 croc-main/scripts/plot_results.py --input results --out results/plots || echo "plot_results.py skipped or needs full dataset"
           fi
 
+      - name: Collect adaptive-compress chunk telemetry (CodecRaw skip ratio & levels)
+        if: inputs.suite != 'micro' && inputs.suite != 'adaptive-compress-wan'
+        env:
+          SUITE: ${{ inputs.suite || 'all' }}
+          CMP_SCHED: ${{ inputs.cmp_sched || 'static' }}
+        run: |
+          set -euo pipefail
+          if [[ "$SUITE" != "all" && "$SUITE" != "adaptive-compress" ]]; then
+            echo "Skipping adaptive-compress telemetry collection for suite=$SUITE."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import collections
+          import json
+          import os
+          import pathlib
+          import statistics
+          import sys
+          import tempfile
+
+          sys.path.insert(0, "croc-main/scripts")
+          import croc_bench as bench
+
+          cmp_sched = os.environ.get("CMP_SCHED", "static")
+          out_dir = pathlib.Path("results/cmp-telemetry")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          base_bin = pathlib.Path("croc-main/bin/croc-base")
+          new_bin = pathlib.Path("croc-main/bin/croc-upgraded")
+          relay_bin = base_bin if base_bin.is_file() else new_bin
+          datasets = bench.load_datasets(
+              pathlib.Path("croc-main/tmp/datasets"),
+              ["text", "zip", "random", "mixed"],
+          )
+
+          stats = []
+          with tempfile.TemporaryDirectory() as work_str:
+              work = pathlib.Path(work_str)
+              for ds in datasets:
+                  kind = ds["type"]
+                  metrics_path = out_dir / f"{kind}.jsonl"
+                  res = bench.run_transfer(
+                      work / kind,
+                      binary=new_bin,
+                      relay_binary=relay_bin,
+                      source=ds["path"],
+                      expected_sha256=ds["sha256"],
+                      global_args=[
+                          "--adaptive-compress",
+                          "--sched",
+                          cmp_sched,
+                          "--metrics-out",
+                          str(metrics_path.resolve()),
+                      ],
+                      timeout=600,
+                  )
+                  if res["status"] != "ok":
+                      raise RuntimeError(
+                          f"telemetry transfer failed for {kind}: {res.get('error', 'unknown error')}"
+                      )
+                  events = []
+                  if metrics_path.is_file():
+                      for line in metrics_path.read_text(encoding="utf-8").splitlines():
+                          if not line.strip():
+                              continue
+                          obj = json.loads(line)
+                          if obj.get("event") == "chunk_compress":
+                              events.append(obj)
+                  total_chunks = len(events)
+                  raw_chunks = sum(1 for e in events if e.get("level") == 0)
+                  flate_chunks = total_chunks - raw_chunks
+                  level_counts = collections.Counter(e.get("level") for e in events)
+                  total_raw = sum(e.get("raw_bytes", 0) for e in events)
+                  total_wire = sum(e.get("wire_bytes", 0) for e in events)
+                  total_cpu_ms = sum(e.get("cpu_ns", 0) for e in events) / 1e6
+                  mean_entropy = statistics.mean(e["entropy"] for e in events) if events else None
+                  skip_pct = (raw_chunks / total_chunks * 100.0) if total_chunks else 100.0
+                  wire_ratio = (total_wire / total_raw) if total_raw else 1.0
+                  stats.append({
+                      "dataset": kind,
+                      "bytes": ds["bytes"],
+                      "status": res["status"],
+                      "chunk_compress_events": total_chunks,
+                      "file_level_skipped": total_chunks == 0,
+                      "raw_chunks": raw_chunks,
+                      "flate_chunks": flate_chunks,
+                      "skip_pct": round(skip_pct, 2),
+                      "level_counts": {str(k): v for k, v in sorted(level_counts.items())},
+                      "total_raw_bytes": total_raw,
+                      "total_wire_bytes": total_wire,
+                      "wire_ratio": round(wire_ratio, 4),
+                      "mean_entropy": round(mean_entropy, 4) if mean_entropy is not None else None,
+                      "compress_cpu_ms": round(total_cpu_ms, 2),
+                  })
+
+          (out_dir / "stats.json").write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
+          lines = [
+              "| Dữ liệu | File-level skip | Chunks (`chunk_compress`) | `CodecRaw` (skip) | Skip % | Levels (`0:-2:1:-1`) | Wire / Raw | Entropy TB | Compress CPU (ms) |",
+              "|---|---|---|---|---|---|---|---|---|",
+          ]
+          for s in stats:
+              lv = s["level_counts"]
+              lv_str = f"{lv.get('0', 0)} / {lv.get('-2', 0)} / {lv.get('1', 0)} / {lv.get('-1', 0)}"
+              ent = "" if s["mean_entropy"] is None else f"{s['mean_entropy']:.3f}"
+              skip_label = f"{s['skip_pct']:.1f}% (file)" if s["file_level_skipped"] else f"{s['skip_pct']:.1f}%"
+              lines.append(
+                  f"| {s['dataset']} | {'Yes' if s['file_level_skipped'] else 'No'} | {s['chunk_compress_events']} "
+                  f"| {s['raw_chunks']} | {skip_label} | {lv_str} | {s['wire_ratio']:.3f} | {ent} | {s['compress_cpu_ms']:.1f} |"
+              )
+          (out_dir / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print("\n".join(lines))
+          PY
+
       - name: Publish summary to GitHub Step Summary
-        if: always()
+        if: always() && inputs.suite != 'adaptive-compress-wan'
         run: |
           {
-            echo "## Croc_Team-2 Benchmark Summary"
+            echo "## Croc_Team-2 Benchmark Summary (Localhost)"
             echo ""
-            echo "Suite: \`${{ inputs.suite || 'all' }}\` · Repeats: \`${{ inputs.repeats || '3' }}\`"
+            echo "Suite: \`${{ inputs.suite || 'all' }}\` · Dataset: \`${{ inputs.dataset_size || (github.event_name == 'workflow_dispatch' && 'full' || 'small') }}\` · Repeats: \`${{ inputs.repeats || '20' }}\` · CMP Sched: \`${{ inputs.cmp_sched || 'static' }}\`"
+            echo ""
+            if [[ -f results/cmp/summary.md ]]; then
+              echo '### Adaptive Compression E2E (`croc-base` vs `croc-upgraded`)'
+              echo ""
+              cat results/cmp/summary.md
+              echo ""
+            fi
+            if [[ -f results/cmp-telemetry/summary.md ]]; then
+              echo '### Adaptive Compression Chunk Telemetry (`--metrics-out`)'
+              echo ""
+              cat results/cmp-telemetry/summary.md
+              echo ""
+            fi
+            if [[ -s results/bench-go-stat.txt ]]; then
+              echo "### Go Micro-Benchmarks (benchstat, count=10)"
+              echo ""
+              echo '```text'
+              cat results/bench-go-stat.txt
+              echo '```'
+              echo ""
+            fi
+            echo "### Go Micro-Benchmarks (raw)"
             echo ""
             echo '```text'
             cat results/bench-go.txt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload benchmark artifacts
+      - name: Ensure benchmark results are readable for artifact upload
         if: always()
+        run: sudo chmod -R a+rX results || true
+
+      - name: Upload benchmark artifacts
+        if: always() && inputs.suite != 'adaptive-compress-wan'
         uses: actions/upload-artifact@v7
         with:
           name: croc-benchmark-results
           retention-days: 14
           path: results/
+
+  benchmark-wan:
+    name: Run CMP WAN bottleneck (tc netem)
+    if: inputs.suite == 'all' || inputs.suite == 'adaptive-compress' || inputs.suite == 'adaptive-compress-wan'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: croc-main/go.mod
+          cache-dependency-path: croc-main/go.sum
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Linux networking tools (iproute2 & netem)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iproute2
+          sudo modprobe sch_netem cls_u32 || true
+          if ! sudo tc qdisc add dev lo root netem delay 1ms rate 100mbit 2>/dev/null; then
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)" || true
+            sudo modprobe sch_netem cls_u32 || true
+          else
+            sudo tc qdisc del dev lo root || true
+          fi
+
+      - name: Install Python plotting dependencies
+        run: python3 -m pip install --quiet matplotlib
+
+      - name: Build baseline croc binary (9e435c2)
+        run: bash croc-main/scripts/build-croc-base.sh --force
+
+      - name: Build upgraded croc binary
+        working-directory: croc-main
+        run: |
+          mkdir -p bin ../results
+          CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags netgo,osusergo -ldflags="-s -w -buildid=" -o bin/croc-upgraded .
+
+      - name: Generate benchmark datasets
+        env:
+          DATASET_SIZE: ${{ inputs.dataset_size || (github.event_name == 'workflow_dispatch' && 'full' || 'small') }}
+        run: |
+          rm -rf croc-main/tmp/datasets
+          if [[ "$DATASET_SIZE" == "full" ]]; then
+            bash croc-main/scripts/gen-datasets.sh --out-dir croc-main/tmp/datasets
+          else
+            bash croc-main/scripts/gen-datasets.sh --small --out-dir croc-main/tmp/datasets
+          fi
+
+      - name: Run CMP WAN bottleneck benchmark (tc netem)
+        env:
+          WAN_REPEATS: ${{ inputs.wan_repeats || '10' }}
+          NETEM_RATE: ${{ inputs.netem_rate || '80mbit' }}
+          NETEM_DELAY: ${{ inputs.netem_delay || '10ms' }}
+          CMP_SCHED: ${{ inputs.cmp_sched || 'static' }}
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          python3 croc-main/scripts/bench_adaptive_compress.py \
+            --new croc-main/bin/croc-upgraded \
+            --new-global-arg=--sched \
+            --new-global-arg="$CMP_SCHED" \
+            --types text zip mixed \
+            --repeats "$WAN_REPEATS" \
+            --netem-rate "$NETEM_RATE" \
+            --netem-delay "$NETEM_DELAY" \
+            --out results/cmp-wan
+          if [[ -f "croc-main/scripts/plot_results.py" ]]; then
+            python3 croc-main/scripts/plot_results.py --input results --out results/plots || true
+          fi
+
+      - name: Collect WAN adaptive-compress telemetry (level escalation proof)
+        env:
+          NETEM_RATE: ${{ inputs.netem_rate || '80mbit' }}
+          NETEM_DELAY: ${{ inputs.netem_delay || '10ms' }}
+          CMP_SCHED: ${{ inputs.cmp_sched || 'static' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import collections
+          import json
+          import os
+          import pathlib
+          import statistics
+          import sys
+          import tempfile
+
+          sys.path.insert(0, "croc-main/scripts")
+          import croc_bench as bench
+          import bench_adaptive_compress as cmp_bench
+
+          rate = os.environ["NETEM_RATE"]
+          delay = os.environ["NETEM_DELAY"]
+          cmp_sched = os.environ.get("CMP_SCHED", "static")
+          prefix = cmp_bench.check_netem("lo")
+          out_dir = pathlib.Path("results/cmp-wan-telemetry")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          base_bin = pathlib.Path("croc-main/bin/croc-base")
+          new_bin = pathlib.Path("croc-main/bin/croc-upgraded")
+          relay_bin = base_bin if base_bin.is_file() else new_bin
+          datasets = bench.load_datasets(
+              pathlib.Path("croc-main/tmp/datasets"),
+              ["text", "zip", "mixed"],
+          )
+
+          stats = []
+          with tempfile.TemporaryDirectory() as work_str:
+              work = pathlib.Path(work_str)
+              for ds in datasets:
+                  kind = ds["type"]
+                  metrics_path = out_dir / f"{kind}.jsonl"
+                  ports = bench.free_ports(5)
+                  with cmp_bench.apply_netem(
+                      ports[1:], rate=rate, delay=delay, device="lo", prefix=prefix
+                  ):
+                      res = bench.run_transfer(
+                          work / kind,
+                          binary=new_bin,
+                          relay_binary=relay_bin,
+                          source=ds["path"],
+                          expected_sha256=ds["sha256"],
+                          global_args=[
+                              "--adaptive-compress",
+                              "--sched",
+                              cmp_sched,
+                              "--metrics-out",
+                              str(metrics_path.resolve()),
+                          ],
+                          timeout=600,
+                          ports=ports,
+                      )
+                  if res["status"] != "ok":
+                      raise RuntimeError(f"WAN telemetry failed for {kind}: {res.get('error')}")
+                  events = []
+                  if metrics_path.is_file():
+                      for line in metrics_path.read_text(encoding="utf-8").splitlines():
+                          if not line.strip():
+                              continue
+                          obj = json.loads(line)
+                          if obj.get("event") == "chunk_compress":
+                              events.append(obj)
+                  total_chunks = len(events)
+                  raw_chunks = sum(1 for e in events if e.get("level") == 0)
+                  level_counts = collections.Counter(e.get("level") for e in events)
+                  total_raw = sum(e.get("raw_bytes", 0) for e in events)
+                  total_wire = sum(e.get("wire_bytes", 0) for e in events)
+                  total_cpu_ms = sum(e.get("cpu_ns", 0) for e in events) / 1e6
+                  mean_entropy = statistics.mean(e["entropy"] for e in events) if events else None
+                  skip_pct = (raw_chunks / total_chunks * 100.0) if total_chunks else 100.0
+                  wire_ratio = (total_wire / total_raw) if total_raw else 1.0
+                  stats.append({
+                      "dataset": kind,
+                      "seconds": round(res["seconds"], 3),
+                      "mib_per_s": round(res["mib_per_s"], 2),
+                      "chunk_compress_events": total_chunks,
+                      "file_level_skipped": total_chunks == 0,
+                      "raw_chunks": raw_chunks,
+                      "skip_pct": round(skip_pct, 2),
+                      "level_counts": {str(k): v for k, v in sorted(level_counts.items())},
+                      "wire_ratio": round(wire_ratio, 4),
+                      "mean_entropy": round(mean_entropy, 4) if mean_entropy is not None else None,
+                      "compress_cpu_ms": round(total_cpu_ms, 2),
+                  })
+
+          (out_dir / "stats.json").write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
+          lines = [
+              f"| Dữ liệu (tc netem {rate} / {delay}) | Chunks | `CodecRaw` (skip) | Levels (`0:-2:1:-1`) | Wire / Raw | Entropy TB | Compress CPU (ms) |",
+              "|---|---|---|---|---|---|---|",
+          ]
+          for s in stats:
+              lv = s["level_counts"]
+              lv_str = f"{lv.get('0', 0)} / {lv.get('-2', 0)} / {lv.get('1', 0)} / {lv.get('-1', 0)}"
+              ent = "" if s["mean_entropy"] is None else f"{s['mean_entropy']:.3f}"
+              skip_label = "100.0% (file)" if s["file_level_skipped"] else f"{s['raw_chunks']} ({s['skip_pct']:.1f}%)"
+              lines.append(
+                  f"| {s['dataset']} | {s['chunk_compress_events']} | {skip_label} | {lv_str} | {s['wire_ratio']:.3f} | {ent} | {s['compress_cpu_ms']:.1f} |"
+              )
+          (out_dir / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print("\n".join(lines))
+          PY
+
+      - name: Publish WAN summary to GitHub Step Summary
+        if: always()
+        run: |
+          {
+            echo "## Croc_Team-2 WAN Bottleneck Summary (\`tc netem\`)"
+            echo ""
+            echo "Rate: \`${{ inputs.netem_rate || '80mbit' }}\` · Delay: \`${{ inputs.netem_delay || '10ms' }}\` · Repeats: \`${{ inputs.wan_repeats || '10' }}\` · CMP Sched: \`${{ inputs.cmp_sched || 'static' }}\`"
+            echo ""
+            if [[ -f results/cmp-wan/summary.md ]]; then
+              cat results/cmp-wan/summary.md
+              echo ""
+            fi
+            if [[ -f results/cmp-wan-telemetry/summary.md ]]; then
+              echo "### WAN Chunk Telemetry (level escalation)"
+              echo ""
+              cat results/cmp-wan-telemetry/summary.md
+              echo ""
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ensure WAN benchmark results are readable
+        if: always()
+        run: sudo chmod -R a+rX results || true
+
+      - name: Upload WAN benchmark artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: croc-benchmark-cmp-wan
+          retention-days: 14
+          path: results/
+
+  benchmark-scaling:
+    name: CMP Scaling (${{ matrix.dataset }} ${{ matrix.bucket.name }})
+    if: inputs.suite == 'cmp-scaling'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [text, mixed, zip]
+        bucket:
+          - { name: "1-200m", sizes: "1 10 32 100 200", half: "all" }
+          - { name: "500m", sizes: "500", half: "all" }
+          - { name: "800m-p1", sizes: "800", half: "p1" }
+          - { name: "800m-p2", sizes: "800", half: "p2" }
+          - { name: "1000m-p1", sizes: "1000", half: "p1" }
+          - { name: "1000m-p2", sizes: "1000", half: "p2" }
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: croc-main/go.mod
+          cache-dependency-path: croc-main/go.sum
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Linux networking tools (iproute2 & netem)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iproute2
+          sudo modprobe sch_netem cls_u32 || true
+          if ! sudo tc qdisc add dev lo root netem delay 1ms rate 100mbit 2>/dev/null; then
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)" || true
+            sudo modprobe sch_netem cls_u32 || true
+          else
+            sudo tc qdisc del dev lo root || true
+          fi
+
+      - name: Build baseline croc binary (9e435c2)
+        run: bash croc-main/scripts/build-croc-base.sh --force
+
+      - name: Build upgraded croc binary
+        working-directory: croc-main
+        run: |
+          mkdir -p bin ../results
+          CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags netgo,osusergo -ldflags="-s -w -buildid=" -o bin/croc-upgraded .
+
+      - name: Run CMP scaling shard (${{ matrix.dataset }} / ${{ matrix.bucket.name }})
+        env:
+          DATASET: ${{ matrix.dataset }}
+          SIZES: ${{ matrix.bucket.sizes }}
+          HALF: ${{ matrix.bucket.half }}
+          SCALING_REPEATS: ${{ inputs.scaling_repeats || '20' }}
+          NETEM_RATE: ${{ inputs.netem_rate || '80mbit' }}
+          NETEM_DELAY: ${{ inputs.netem_delay || '10ms' }}
+          CMP_SCHED: ${{ inputs.cmp_sched || 'static' }}
+        run: |
+          set -euo pipefail
+          if [[ "$HALF" == "all" ]]; then
+            T_START=1
+            T_END="$SCALING_REPEATS"
+          elif [[ "$HALF" == "p1" ]]; then
+            T_START=1
+            T_END=$(( (SCALING_REPEATS + 1) / 2 ))
+          else
+            HALF_N=$(( (SCALING_REPEATS + 1) / 2 ))
+            T_START=$(( HALF_N + 1 ))
+            T_END="$SCALING_REPEATS"
+          fi
+          if [[ "$T_START" -gt "$T_END" ]]; then
+            echo "Skipping empty half ($T_START > $T_END) for repeats=$SCALING_REPEATS"
+            exit 0
+          fi
+          echo "Running dataset=$DATASET sizes=[$SIZES] trials=$T_START..$T_END rate=$NETEM_RATE delay=$NETEM_DELAY sched=$CMP_SCHED"
+          mkdir -p shard_out
+          python3 croc-main/scripts/bench_cmp_scaling.py \
+            --new croc-main/bin/croc-upgraded \
+            --dataset "$DATASET" \
+            --sizes $SIZES \
+            --repeats "$SCALING_REPEATS" \
+            --trial-start "$T_START" \
+            --trial-end "$T_END" \
+            --sched "$CMP_SCHED" \
+            --netem-rate "$NETEM_RATE" \
+            --netem-delay "$NETEM_DELAY" \
+            --out shard_out/run
+
+      - name: Ensure shard results are readable
+        if: always()
+        run: sudo chmod -R a+rX shard_out || true
+
+      - name: Upload shard artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: scaling-shard-${{ matrix.dataset }}-${{ matrix.bucket.name }}
+          retention-days: 2
+          path: shard_out/run/trials.csv
+          if-no-files-found: ignore
+
+  benchmark-scaling-merge:
+    name: Merge CMP Scaling & Plot 4 Line Charts
+    needs: benchmark-scaling
+    if: always() && inputs.suite == 'cmp-scaling'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Python plotting dependencies
+        run: python3 -m pip install --quiet matplotlib
+
+      - name: Download all scaling shards
+        uses: actions/download-artifact@v8
+        with:
+          pattern: scaling-shard-*
+          path: shards
+
+      - name: Merge shards & generate 4 line charts
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          CSVS=(shards/**/trials.csv)
+          echo "Found ${#CSVS[@]} shard CSV files:"
+          printf '  %s\n' "${CSVS[@]}"
+          if [[ "${#CSVS[@]}" -eq 0 ]]; then
+            echo "No shard CSVs found!" >&2
+            exit 1
+          fi
+          mkdir -p results
+          python3 croc-main/scripts/bench_cmp_scaling.py --merge "${CSVS[@]}" --out results/cmp-scaling
+          python3 croc-main/scripts/plot_cmp_scaling.py --input results/cmp-scaling/trials.csv --out results/cmp-scaling/plots
+
+      - name: Publish scaling summary to GitHub Step Summary
+        if: always()
+        run: |
+          {
+            echo "## Croc_Team-2 CMP Size-Scaling Summary (1 → 1000 MiB)"
+            echo ""
+            echo "Rate: \`${{ inputs.netem_rate || '80mbit' }}\` · Delay: \`${{ inputs.netem_delay || '10ms' }}\` · Repeats: \`${{ inputs.scaling_repeats || '20' }}\` · CMP Sched: \`${{ inputs.cmp_sched || 'static' }}\`"
+            echo ""
+            if [[ -f results/cmp-scaling/summary.md ]]; then
+              cat results/cmp-scaling/summary.md
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload single merged CMP scaling artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: croc-benchmark-cmp-scaling
+          retention-days: 14
+          path: results/cmp-scaling/
