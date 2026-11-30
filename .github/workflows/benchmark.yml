@@ -17,6 +17,7 @@ on:
           - sch-scaling
           - dynamic-sched
           - merkle-resume
+          - mrk-scaling
       repeats:
         description: Number of iterations for localhost Python benchmark scripts
         required: false
@@ -81,7 +82,7 @@ concurrency:
 jobs:
   benchmark:
     name: Run Croc_Team-2 benchmarks
-    if: inputs.suite != 'adaptive-compress-wan' && inputs.suite != 'cmp-scaling' && inputs.suite != 'sch-scaling'
+    if: inputs.suite != 'adaptive-compress-wan' && inputs.suite != 'cmp-scaling' && inputs.suite != 'sch-scaling' && inputs.suite != 'mrk-scaling'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -913,3 +914,158 @@ jobs:
           name: croc-benchmark-sch-scaling
           retention-days: 14
           path: results-sch/
+
+  benchmark-mrk-scaling:
+    name: MRK Scaling (${{ matrix.bucket.name }})
+    if: inputs.suite == 'mrk-scaling'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        bucket:
+          - { name: "10-32m-c03", sizes: "10 32", corrupt: "0 3", half: "all" }
+          - { name: "100m-c03", sizes: "100", corrupt: "0 3", half: "all" }
+          - { name: "200m-c03", sizes: "200", corrupt: "0 3", half: "all" }
+          - { name: "500m-c03-p1", sizes: "500", corrupt: "0 3", half: "p1" }
+          - { name: "500m-c03-p2", sizes: "500", corrupt: "0 3", half: "p2" }
+          - { name: "800m-c03-p1", sizes: "800", corrupt: "0 3", half: "p1" }
+          - { name: "800m-c03-p2", sizes: "800", corrupt: "0 3", half: "p2" }
+          - { name: "800m-c15-p1", sizes: "800", corrupt: "1 5", half: "p1" }
+          - { name: "800m-c15-p2", sizes: "800", corrupt: "1 5", half: "p2" }
+          - { name: "1000m-c03-p1", sizes: "1000", corrupt: "0 3", half: "p1" }
+          - { name: "1000m-c03-p2", sizes: "1000", corrupt: "0 3", half: "p2" }
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: croc-main/go.mod
+          cache-dependency-path: croc-main/go.sum
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Build baseline croc binary (9e435c2)
+        run: bash croc-main/scripts/build-croc-base.sh --force
+
+      - name: Build upgraded croc binary
+        working-directory: croc-main
+        run: |
+          mkdir -p bin ../results-mrk
+          CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags netgo,osusergo -ldflags="-s -w -buildid=" -o bin/croc-upgraded .
+
+      - name: Run MRK scaling shard (${{ matrix.bucket.name }})
+        env:
+          SIZES: ${{ matrix.bucket.sizes }}
+          CORRUPT: ${{ matrix.bucket.corrupt }}
+          HALF: ${{ matrix.bucket.half }}
+          SCALING_REPEATS: ${{ inputs.scaling_repeats || '20' }}
+        run: |
+          set -euo pipefail
+          if [[ "$HALF" == "all" ]]; then
+            T_START=1
+            T_END="$SCALING_REPEATS"
+          elif [[ "$HALF" == "p1" ]]; then
+            T_START=1
+            T_END=$(( (SCALING_REPEATS + 1) / 2 ))
+          else
+            HALF_N=$(( (SCALING_REPEATS + 1) / 2 ))
+            T_START=$(( HALF_N + 1 ))
+            T_END="$SCALING_REPEATS"
+          fi
+          if [[ "$T_START" -gt "$T_END" ]]; then
+            echo "Skipping empty half ($T_START > $T_END) for repeats=$SCALING_REPEATS"
+            exit 0
+          fi
+          echo "Running MRK sizes=[$SIZES] corrupt=[$CORRUPT] trials=$T_START..$T_END"
+          mkdir -p shard_out
+          python3 croc-main/scripts/bench_mrk_scaling.py \
+            --new croc-main/bin/croc-upgraded \
+            --sizes $SIZES \
+            --corrupt-chunks $CORRUPT \
+            --repeats "$SCALING_REPEATS" \
+            --trial-start "$T_START" \
+            --trial-end "$T_END" \
+            --sched static \
+            --out shard_out/run
+
+      - name: Ensure shard results are readable
+        if: always()
+        run: sudo chmod -R a+rX shard_out || true
+
+      - name: Upload MRK shard artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mrk-scaling-shard-${{ matrix.bucket.name }}
+          retention-days: 2
+          path: shard_out/run/trials.csv
+          if-no-files-found: ignore
+
+  benchmark-mrk-scaling-merge:
+    name: Merge MRK Scaling & Plot 4 English Charts
+    needs: benchmark-mrk-scaling
+    if: always() && inputs.suite == 'mrk-scaling'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Python plotting dependencies
+        run: python3 -m pip install --quiet matplotlib
+
+      - name: Download all MRK scaling shards
+        uses: actions/download-artifact@v8
+        with:
+          pattern: mrk-scaling-shard-*
+          path: shards
+
+      - name: Merge shards & generate 4 English charts
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          CSVS=(shards/**/trials.csv)
+          echo "Found ${#CSVS[@]} MRK shard CSV files:"
+          printf '  %s\n' "${CSVS[@]}"
+          if [[ "${#CSVS[@]}" -eq 0 ]]; then
+            echo "No MRK shard CSVs found!" >&2
+            exit 1
+          fi
+          mkdir -p results-mrk
+          python3 croc-main/scripts/bench_mrk_scaling.py --merge "${CSVS[@]}" --out results-mrk
+          python3 croc-main/scripts/plot_mrk_scaling.py --input results-mrk/trials.csv --out results-mrk/plots
+
+      - name: Publish MRK scaling summary to GitHub Step Summary
+        if: always()
+        run: |
+          {
+            echo "## Croc_Team-2 MRK Size-Scaling Summary (10 → 1,000 MiB)"
+            echo ""
+            echo "Cut: \`kill @ 50%\` · Sched: \`static\` · Repeats: \`${{ inputs.scaling_repeats || '20' }}\`"
+            echo ""
+            if [[ -f results-mrk/summary.md ]]; then
+              cat results-mrk/summary.md
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload single merged MRK scaling artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: croc-benchmark-mrk-scaling
+          retention-days: 14
+          path: results-mrk/
