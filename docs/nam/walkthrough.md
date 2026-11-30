@@ -72,11 +72,21 @@
 | `704a0ee` | Fix `EACCES`: bỏ `sudo -E` trước `bench_adaptive_compress.py`; thêm `sudo chmod -R a+rX results` trước artifact upload; sửa `bench_dynamic_sched.py` exit-2 không chặn bước sau |
 | `215d5a9` | Nâng cấp độ tin cậy thống kê (`-count=10` + `benchstat`, `repeats = 20`, tính `P50/Mean/StdDev/P90/P95/95%CI`), thêm job WAN `tc netem` (`80mbit / 10ms`, `wan_repeats = 10`) và sửa link tương đối |
 | `9d52de7` | Thêm input `cmp_sched` mặc định `static` để cô lập thuần `CMP` khỏi overhead của `SCH`, và tùy chọn `skip_micro` |
+| `cdc954f` | Thêm suite `cmp-scaling` (`1 → 1000 MiB`, 18 shard song song, `repeats = 20`) và `plot_cmp_scaling.py` xuất 4 biểu đồ đường đầu ra |
 
 #### Benchmark Suite (Doc_2) thành công
 
 * Run [`46392419689`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46392419689) (Go `-count=10` `benchstat` + E2E gộp `--sched dynamic`) — **success**.
-* Run [`46402008150`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46402008150) (**bản chính thức cô lập thuần `CMP` với `--sched static`**, `repeats = 20` localhost + `wan_repeats = 10` WAN `tc netem 80mbit / 10ms`) — **success** cả 2 job song song, 100% SHA-256.
+* Run [`46402008150`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46402008150) (**cô lập thuần `CMP` với `--sched static`**, `repeats = 20` localhost + `wan_repeats = 10` WAN `tc netem 80mbit / 10ms`) — **success**.
+* Run [`46418451402`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46418451402) (**Scaling `1 → 1,000 MiB`**, 18 shard song song, `20` lượt/mốc, **960/960 lượt đạt 100% SHA-256**) — **success**.
+
+#### Kết quả chính tại `1000 MiB` (WAN `tc netem 80mbit/10ms`, $n = 20$)
+
+| Profile | Base P50 | Upgraded P50 | Δ Throughput | Giảm CPU Receiver |
+|---|---|---|---|---|
+| text 1000 MiB | 14.05 MiB/s | **16.17 MiB/s** | **+15.1%** (-9.31s) | **-3.5%** |
+| mixed 1000 MiB | 11.34 MiB/s | **12.28 MiB/s** | **+8.3%** (-6.74s) | **-4.7%** |
+| zip 1000 MiB | 9.45 MiB/s | 9.45 MiB/s | **0.0%** | +1.6% |
 
 #### Dữ liệu E2E WAN `tc netem 80 mbit / 10 ms` (`n = 10`, kết quả chính)
 
@@ -110,7 +120,8 @@
 #### File đầu ra
 
 * [`docs/nam/CMP-06_Benchmark_Report.md`](../../docs/nam/CMP-06_Benchmark_Report.md): báo cáo đầy đủ (kiến trúc, methodology, `count=10` `benchstat`, E2E localhost $n=20$ & WAN `tc netem` $n=10$, telemetry, 3 biểu đồ, phân tích, cross-review)
-* [`docs/nam/assets/cmp.png`](../../docs/nam/assets/cmp.png), [`docs/nam/assets/cmp-wan.png`](../../docs/nam/assets/cmp-wan.png), [`docs/nam/assets/cmp_levels.png`](../../docs/nam/assets/cmp_levels.png): bộ 3 biểu đồ nhúng trong báo cáo
+* [`docs/nam/assets/cmp_throughput_scaling.png`](../../docs/nam/assets/cmp_throughput_scaling.png), [`docs/nam/assets/cmp_cpu_scaling.png`](../../docs/nam/assets/cmp_cpu_scaling.png), [`docs/nam/assets/cmp_throughput_combined.png`](../../docs/nam/assets/cmp_throughput_combined.png), [`docs/nam/assets/cmp_cpu_combined.png`](../../docs/nam/assets/cmp_cpu_combined.png): bộ 4 biểu đồ đường (`1 → 1000 MiB`)
+* [`docs/nam/assets/cmp.png`](../../docs/nam/assets/cmp.png), [`docs/nam/assets/cmp-wan.png`](../../docs/nam/assets/cmp-wan.png), [`docs/nam/assets/cmp_levels.png`](../../docs/nam/assets/cmp_levels.png): bộ biểu đồ bổ trợ (`200 MiB` & telemetry chuyển tầng)
 * [`docs/01_Nam_CMP_Adaptive_Compression.md`](../../docs/01_Nam_CMP_Adaptive_Compression.md): `[x] CMP-06` đã tick với link đến báo cáo
 
 #### Xác minh CI

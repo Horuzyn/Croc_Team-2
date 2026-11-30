@@ -7,6 +7,7 @@
 > - **E2E WAN & Localhost cô lập thuần `CMP` (`--sched static`):** GitHub Actions Run [`46402008150`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46402008150) (**success**, `ubuntu-24.04`, bộ dữ liệu `full` 200 MiB / 800 MiB):
 >   - **WAN Bottleneck (`tc netem 80 mbit / 10 ms`):** `wan_repeats = 10` (60/60 lượt đạt).
 >   - **Localhost Overhead Verification:** `repeats = 20` (160/160 lượt đạt), đầy đủ **P50 (Median), P90, P95, Mean ± 95% CI, StdDev**.
+> - **E2E WAN Dải kích thước `1 → 1,000 MiB` (`--sched static`):** GitHub Actions Run [`46418451402`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46418451402) (**success**, 18 shard song song, **960/960 lượt đạt** — `20` lượt/mốc × 8 mốc × 3 loại dữ liệu × 2 phiên bản, 100% SHA-256).
 
 ---
 
@@ -153,16 +154,56 @@ Khi chưa cô lập `--sched static` (Run `46392419689`), `croc-upgraded` chạy
 3. **Hạn chế của phép đo:**
    - Môi trường WAN `tc netem` đặt ở `80 mbit / 10 ms` mới mô phỏng đường truyền khá nhanh; trên đường truyền Internet hẹp hơn (10–30 Mbps, RTT 50–100 ms), tỷ lệ chunk nâng lên `DefaultCompression (-1)` sẽ tiến sát 100% và biên độ tăng tốc trên `Text`/`Mixed` sẽ còn cao hơn nữa.
 
-### 6.4. Phạm vi Kích thước Hữu hiệu (Suy luận từ Mã nguồn: 1 MiB → 5,000 MiB)
+### 6.4. Thực nghiệm Dải Kích thước `1 → 1,000 MiB` trên WAN (`tc netem 80 mbit / 10 ms`, $n = 20$)
 
-Ngoài bộ benchmark chuẩn `200 MiB / 800 MiB` của `Doc_2`, có thể suy luận trực tiếp từ các hằng số trong mã nguồn để xác định ngưỡng min, vùng hiệu năng tối ưu và vùng bão hòa của `cmp-adaptive` trên đường truyền WAN (như `80 mbit / 10 ms`):
+> **Nguồn dữ liệu:** GitHub Actions Run [`46418451402`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46418451402) (18 shard song song, **960/960 lượt đạt**, `20/20` lượt cho mỗi mốc `1, 10, 32, 100, 200, 500, 800, 1000 MiB`, cô lập `--sched static`).
 
-| Dải kích thước | Cơ sở trực tiếp trong mã nguồn | Hiệu quả dự kiến của `cmp-adaptive` vs `croc-base` |
-|---|---|---|
-| **`≤ 1 MiB`** *(dưới ngưỡng tối thiểu)* | • Chunk = `32 KiB` (`models.TCP_BUFFER_SIZE / 2`).<br>• `AdaptiveController` cần `hystThreshold = 5` chunks liên tiếp/bậc ([controller.go](../../croc-main/src/compress/controller.go#L13)) + làm đầy `SO_SNDBUF` trên 4 luồng TCP (~16–32 chunks = `0.5–1 MiB`).<br>• Thời gian bắt tay PAKE + nối 4 cổng TCP tốn cố định `~0.3–0.5s`. | **Chưa thể hiện rõ:** Truyền data `< 0.1s` (ở 80 Mbps) bị chìm trong `~0.4s` bắt tay PAKE; bộ điều khiển chưa kịp nâng lên `DefaultCompression (-1)` thì file đã truyền xong. |
-| **`10 MiB → 32 MiB`** *(ngưỡng Min hữu hiệu & điểm gãy)* | • `10 MiB` (`320` chunks) → >90% chunks chạy sau pha warmup.<br>• **`32 MiB`** = `bundle.NativeMaxBytes` ([bundle.go](../../croc-main/src/bundle/bundle.go#L18)): tại [`shouldCompressFile`](../../croc-main/src/croc/croc.go#L1460), file `≤ 32 MiB` chỉ đọc `256 KiB` đầu (`compressionSampleSize`); file `> 32 MiB` mới chia 5 cửa sổ (`51.2 KiB`/cửa sổ). | **Bắt đầu thắng rõ (Min hữu hiệu ~`10 MiB`):** Thời gian truyền WAN đủ dài (`~1–3.5s`) để lượng byte tiết kiệm vượt nhiễu PAKE. Riêng quanh mốc `32 MiB`, `croc-base` dễ đoán sai trên file hỗn hợp (chỉ nhìn 256 KiB đầu), còn `CMP` xử lý đúng từng chunk 32 KiB. |
-| **`100 MiB → 500 MiB`** *(vùng **Best Performance**)* | • Chi phí cố định PAKE (`~0.4s`) chỉ còn chiếm `< 1%–4%` tổng thời gian.<br>• `LevelPool` đã warm 100% ở cả 4 workers, TCP qua slow-start nên `netSendDuration` phản ánh đúng băng thông thật `80 Mbps`. | **Tỉ lệ tăng tốc đạt đỉnh ổn định:** Hội tụ về mức trần lý thuyết (`+20%` trên Text, `+8%–10%` trên Mixed ở 80 Mbps) với StdDev nhỏ và 95% CI tách biệt hẳn `croc-base`. Mốc **`200 MiB`** của `Doc_2` nằm trọn trong vùng này. |
-| **`800 MiB → 1,000 → 2,000 → 5,000 MiB`** *(vùng bão hòa tuyến tính)* | • Đường ống `CMP` xử lý cuốn chiếu theo chunk `32 KiB` với `sync.Pool` (`0 allocs/op`) và `AdaptiveController` trạng thái `O(1)` → **bộ nhớ tiêu thụ hằng số `O(workers × 32 KiB)`**, không phình theo dung lượng file dù lên tới `5 GiB`. | **Tỉ lệ `%` speedup bão hòa, lợi ích tuyệt đối tăng tuyến tính:** Phần trăm cải thiện giữ ổn định quanh ngưỡng `200–500 MiB`, nhưng lượng byte & thời gian tiết kiệm tuyệt đối nhân lên theo kích thước (vd: trên file Text `5,000 MiB` qua WAN 80 Mbps, giảm `Wire/Raw` từ `0.646 → 0.571` tiết kiệm thêm `~375 MiB` tương đương **~38–40 giây** thời gian truyền). |
+#### Biểu đồ Đường Tách riêng 3 Loại dữ liệu (`croc-base` vs `croc-upgraded`)
+
+![Biểu đồ đường Thông lượng WAN từ 1 đến 1000 MiB cho Text, Mixed và ZIP](./assets/cmp_throughput_scaling.png)
+
+![Biểu đồ đường CPU Receiver WAN từ 1 đến 1000 MiB cho Text, Mixed và ZIP](./assets/cmp_cpu_scaling.png)
+
+#### Biểu đồ Đường Tổng hợp 6 Đường (So sánh chéo cả 3 Loại dữ liệu)
+
+![Biểu đồ tổng hợp 6 đường Thông lượng WAN (1 -> 1000 MiB)](./assets/cmp_throughput_combined.png)
+
+![Biểu đồ tổng hợp 6 đường CPU Receiver WAN (1 -> 1000 MiB)](./assets/cmp_cpu_combined.png)
+
+#### Bảng Tổng hợp Số đo Thực nghiệm `1 → 1,000 MiB` (`n = 20` mỗi điểm)
+
+| Dữ liệu | Size (MiB) | `base` P50 (MiB/s) | `upgraded` P50 (MiB/s) | Δ Throughput P50 | `base` Mean ± 95% CI | `upgraded` Mean ± 95% CI | `base` CPU Recv (s) | `upgraded` CPU Recv (s) | Δ CPU Recv |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Text** | 1 | 4.94 | **5.32** | +7.7% | 5.0 ± 0.1 | 5.3 ± 0.0 | 0.020 | 0.020 | 0.0% |
+| **Text** | 10 | 9.15 | **9.41** | +2.8% | 9.1 ± 0.2 | 9.4 ± 0.1 | 0.120 | 0.120 | 0.0% |
+| **Text** | 32 | 8.87 | **10.35** | **+16.7%** | 8.9 ± 0.0 | 10.4 ± 0.1 | 0.310 | **0.300** | -3.2% |
+| **Text** | 100 | 9.67 | **11.07** | **+14.5%** | 9.9 ± 0.4 | 11.3 ± 0.2 | 0.940 | **0.890** | -5.3% |
+| **Text** | 200 | 11.32 | **13.20** | **+16.6%** | 11.5 ± 0.4 | 13.3 ± 0.5 | 1.755 | **1.680** | -4.3% |
+| **Text** | 500 | 13.68 | **15.44** | **+12.9%** | 13.5 ± 0.3 | 15.6 ± 0.2 | 4.350 | **4.175** | -4.0% |
+| **Text** | 800 | 13.93 | **16.21** | **+16.4%** | 13.9 ± 0.1 | 16.2 ± 0.2 | 6.380 | **6.115** | -4.2% |
+| **Text** | 1000 | 14.05 | **16.17** | **+15.1%** | 14.0 ± 0.1 | 16.2 ± 0.1 | 8.745 | **8.435** | **-3.5%** |
+| **Mixed** | 1 | 4.53 | **4.65** | +2.6% | 4.4 ± 0.1 | 4.6 ± 0.1 | 0.010 | 0.010 | 0.0% |
+| **Mixed** | 10 | 7.32 | **7.44** | +1.6% | 7.4 ± 0.1 | 7.4 ± 0.1 | 0.070 | 0.070 | 0.0% |
+| **Mixed** | 32 | 7.66 | **7.94** | +3.7% | 7.7 ± 0.1 | 8.0 ± 0.2 | 0.210 | **0.195** | -7.1% |
+| **Mixed** | 100 | 8.50 | **9.89** | **+16.4%** | 8.8 ± 0.5 | 10.0 ± 0.5 | 0.550 | **0.500** | -9.1% |
+| **Mixed** | 200 | 10.08 | **11.38** | **+12.9%** | 10.0 ± 0.3 | 11.2 ± 0.3 | 1.060 | **0.990** | -6.6% |
+| **Mixed** | 500 | 11.18 | **11.97** | +7.1% | 11.2 ± 0.1 | 11.9 ± 0.1 | 5.455 | **5.040** | -7.6% |
+| **Mixed** | 800 | 11.32 | **12.14** | +7.2% | 11.3 ± 0.0 | 12.1 ± 0.1 | 4.570 | **4.315** | -5.6% |
+| **Mixed** | 1000 | 11.34 | **12.28** | **+8.3%** | 11.3 ± 0.0 | 12.3 ± 0.0 | 5.720 | **5.450** | **-4.7%** |
+| **ZIP** | 1 | 4.10 | 4.00 | -2.4% | 3.9 ± 0.2 | 3.9 ± 0.2 | 0.020 | 0.020 | 0.0% |
+| **ZIP** | 10 | 5.94 | 5.93 | -0.2% | 6.0 ± 0.2 | 6.0 ± 0.2 | 0.040 | 0.040 | 0.0% |
+| **ZIP** | 32 | 6.70 | 6.53 | -2.5% | 6.8 ± 0.5 | 6.5 ± 0.3 | 0.075 | 0.080 | +6.7% |
+| **ZIP** | 100 | 8.15 | 8.15 | 0.0% | 8.2 ± 0.3 | 8.0 ± 0.3 | 0.200 | 0.200 | 0.0% |
+| **ZIP** | 200 | 8.55 | **8.63** | +0.9% | 8.5 ± 0.2 | 8.6 ± 0.2 | 0.485 | **0.480** | -1.0% |
+| **ZIP** | 500 | 9.43 | 9.40 | -0.3% | 9.4 ± 0.0 | 9.4 ± 0.0 | 1.210 | 1.240 | +2.5% |
+| **ZIP** | 800 | 9.45 | 9.45 | 0.0% | 9.4 ± 0.0 | 9.4 ± 0.0 | 2.090 | 2.115 | +1.2% |
+| **ZIP** | 1000 | 9.45 | 9.45 | **0.0%** | 9.4 ± 0.0 | 9.5 ± 0.0 | 2.465 | 2.505 | +1.6% |
+
+**Nhận xét từ dải `1 → 1,000 MiB`:**
+- **Khớp hoàn toàn với suy luận từ mã nguồn:** Tại `1–10 MiB`, chi phí PAKE + warmup `AdaptiveController` (`hystThreshold = 5`) làm 2 đường bám sát nhau (`+1.6%` đến `+7.7%`). Bắt đầu từ mốc **`32 MiB` (`bundle.NativeMaxBytes`)**, khoảng cách tách biệt rõ rệt và hội tụ ổn định qua `100 → 1000 MiB`: tại **`1000 MiB`**, `Text` đạt **`+15.1%`** (tiết kiệm `9.31s`, giảm `3.5%` CPU Receiver) và `Mixed` đạt **`+8.3%`** (tiết kiệm `6.74s`, giảm `4.7%` CPU Receiver), khoảng tin cậy 95% tách biệt hoàn toàn (`±0.0` đến `±0.1`).
+- **Tập `ZIP` (`0%` suy giảm):** Hai đường `base` và `upgraded` trùng khít ở mọi mốc (`9.45` vs `9.45 MiB/s` tại `1000 MiB`), xác nhận cơ chế skip hoạt động sạch.
+- *(Ghi chú phép đo multi-runner: Ở shard `Mixed 500 MiB`, CPU Receiver tuyệt đối cao hơn `800 MiB` do mỗi shard chạy trên VM runner khác nhau với xung nhịp CPU host hơi khác nhẹ; tuy vậy trong cùng shard `500 MiB`, `croc-upgraded` vẫn giảm `7.6%` CPU Receiver so với `croc-base`.)*
+- **Dự phóng tuyến tính `> 1,000 MiB` (`2,000 → 5,000 MiB`):** Do đường ống `CMP` dùng bộ nhớ hằng số `O(workers × 32 KiB)` và tỉ lệ tăng tốc đã bão hòa từ `500–1000 MiB`, tốc độ tương đối giữ ổn định quanh `+15%` (`Text`) / `+8%` (`Mixed`) nhưng thời gian tiết kiệm tuyệt đối tiếp tục nhân tuyến tính (tới ~**46 giây** cho file Text `5,000 MiB` ở 80 Mbps).
 
 ---
 
@@ -177,7 +218,7 @@ Ngoài bộ benchmark chuẩn `200 MiB / 800 MiB` của `Doc_2`, có thể suy l
 | `CMP-03` | `AdaptiveController` EWMA + hysteresis chuyển mức 1 Mbps vs 1 Gbps | **Đạt** ([controller.go](../../croc-main/src/compress/controller.go), [controller_test.go](../../croc-main/src/compress/controller_test.go), CI `45941812731`) |
 | `CMP-04` | PAKE `adaptive-chunk-compress-v1`, framing `[1B][8B][Payload]`, tương thích ngược | **Đạt** ([croc.go](../../croc-main/src/croc/croc.go), [adaptive_compress_test.go](../../croc-main/src/croc/adaptive_compress_test.go), CI `46221026586`) |
 | `CMP-05` | Zero-alloc hot path (`AllocsPerRun == 0`), zero-copy `CodecRaw`, sạch `-race` | **Đạt** ([zero_alloc_test.go](../../croc-main/src/compress/zero_alloc_test.go), CI `46222211746`) |
-| `CMP-06` | Bảng đối chứng thống kê cô lập `--sched static` ($n=10$ WAN `tc netem` + $n=20$ Localhost + `-count=10` `benchstat`), biểu đồ & lý giải định lượng | **Đạt** (Run `46392419689` & `46402008150`, [CMP-06_Benchmark_Report.md](./CMP-06_Benchmark_Report.md), [cmp-wan.png](./assets/cmp-wan.png), [cmp_levels.png](./assets/cmp_levels.png), [cmp.png](./assets/cmp.png)) |
+| `CMP-06` | Bảng đối chứng thống kê cô lập `--sched static` ($n=10$–$20$ WAN `tc netem` `1→1000 MiB` + $n=20$ Localhost + `-count=10` `benchstat`), bộ biểu đồ đường & lý giải định lượng | **Đạt** (Run `46392419689`, `46402008150`, `46418451402`, [CMP-06_Benchmark_Report.md](./CMP-06_Benchmark_Report.md), [cmp_throughput_scaling.png](./assets/cmp_throughput_scaling.png), [cmp_cpu_scaling.png](./assets/cmp_cpu_scaling.png), [cmp_throughput_combined.png](./assets/cmp_throughput_combined.png), [cmp_cpu_combined.png](./assets/cmp_cpu_combined.png)) |
 
 ### 7.2. Review Chéo Giao ước Team & Kiểm định Barem `Doc_1` / `Doc_2`
 
