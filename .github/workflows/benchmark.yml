@@ -13,6 +13,7 @@ on:
           - micro
           - adaptive-compress
           - adaptive-compress-wan
+          - cmp-scaling
           - dynamic-sched
           - merkle-resume
       repeats:
@@ -24,6 +25,11 @@ on:
         description: Number of iterations for WAN (tc netem) CMP benchmark
         required: false
         default: '10'
+        type: string
+      scaling_repeats:
+        description: Number of iterations per size for cmp-scaling (1->1000 MiB, 18 parallel shards)
+        required: false
+        default: '20'
         type: string
       netem_rate:
         description: WAN bottleneck bandwidth for CMP tc netem benchmark (e.g. 80mbit, 50mbit)
@@ -74,6 +80,7 @@ concurrency:
 jobs:
   benchmark:
     name: Run Croc_Team-2 benchmarks
+    if: inputs.suite != 'adaptive-compress-wan' && inputs.suite != 'cmp-scaling'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -560,3 +567,171 @@ jobs:
           name: croc-benchmark-cmp-wan
           retention-days: 14
           path: results/
+
+  benchmark-scaling:
+    name: CMP Scaling (${{ matrix.dataset }} ${{ matrix.bucket.name }})
+    if: inputs.suite == 'cmp-scaling'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [text, mixed, zip]
+        bucket:
+          - { name: "1-200m", sizes: "1 10 32 100 200", half: "all" }
+          - { name: "500m", sizes: "500", half: "all" }
+          - { name: "800m-p1", sizes: "800", half: "p1" }
+          - { name: "800m-p2", sizes: "800", half: "p2" }
+          - { name: "1000m-p1", sizes: "1000", half: "p1" }
+          - { name: "1000m-p2", sizes: "1000", half: "p2" }
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: croc-main/go.mod
+          cache-dependency-path: croc-main/go.sum
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Linux networking tools (iproute2 & netem)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iproute2
+          sudo modprobe sch_netem cls_u32 || true
+          if ! sudo tc qdisc add dev lo root netem delay 1ms rate 100mbit 2>/dev/null; then
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)" || true
+            sudo modprobe sch_netem cls_u32 || true
+          else
+            sudo tc qdisc del dev lo root || true
+          fi
+
+      - name: Build baseline croc binary (9e435c2)
+        run: bash croc-main/scripts/build-croc-base.sh --force
+
+      - name: Build upgraded croc binary
+        working-directory: croc-main
+        run: |
+          mkdir -p bin ../results
+          CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags netgo,osusergo -ldflags="-s -w -buildid=" -o bin/croc-upgraded .
+
+      - name: Run CMP scaling shard (${{ matrix.dataset }} / ${{ matrix.bucket.name }})
+        env:
+          DATASET: ${{ matrix.dataset }}
+          SIZES: ${{ matrix.bucket.sizes }}
+          HALF: ${{ matrix.bucket.half }}
+          SCALING_REPEATS: ${{ inputs.scaling_repeats || '20' }}
+          NETEM_RATE: ${{ inputs.netem_rate || '80mbit' }}
+          NETEM_DELAY: ${{ inputs.netem_delay || '10ms' }}
+          CMP_SCHED: ${{ inputs.cmp_sched || 'static' }}
+        run: |
+          set -euo pipefail
+          if [[ "$HALF" == "all" ]]; then
+            T_START=1
+            T_END="$SCALING_REPEATS"
+          elif [[ "$HALF" == "p1" ]]; then
+            T_START=1
+            T_END=$(( (SCALING_REPEATS + 1) / 2 ))
+          else
+            HALF_N=$(( (SCALING_REPEATS + 1) / 2 ))
+            T_START=$(( HALF_N + 1 ))
+            T_END="$SCALING_REPEATS"
+          fi
+          if [[ "$T_START" -gt "$T_END" ]]; then
+            echo "Skipping empty half ($T_START > $T_END) for repeats=$SCALING_REPEATS"
+            exit 0
+          fi
+          echo "Running dataset=$DATASET sizes=[$SIZES] trials=$T_START..$T_END rate=$NETEM_RATE delay=$NETEM_DELAY sched=$CMP_SCHED"
+          mkdir -p shard_out
+          python3 croc-main/scripts/bench_cmp_scaling.py \
+            --new croc-main/bin/croc-upgraded \
+            --dataset "$DATASET" \
+            --sizes $SIZES \
+            --repeats "$SCALING_REPEATS" \
+            --trial-start "$T_START" \
+            --trial-end "$T_END" \
+            --sched "$CMP_SCHED" \
+            --netem-rate "$NETEM_RATE" \
+            --netem-delay "$NETEM_DELAY" \
+            --out shard_out/run
+
+      - name: Ensure shard results are readable
+        if: always()
+        run: sudo chmod -R a+rX shard_out || true
+
+      - name: Upload shard artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: scaling-shard-${{ matrix.dataset }}-${{ matrix.bucket.name }}
+          retention-days: 2
+          path: shard_out/run/trials.csv
+          if-no-files-found: ignore
+
+  benchmark-scaling-merge:
+    name: Merge CMP Scaling & Plot 4 Line Charts
+    needs: benchmark-scaling
+    if: always() && inputs.suite == 'cmp-scaling'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Python plotting dependencies
+        run: python3 -m pip install --quiet matplotlib
+
+      - name: Download all scaling shards
+        uses: actions/download-artifact@v8
+        with:
+          pattern: scaling-shard-*
+          path: shards
+
+      - name: Merge shards & generate 4 line charts
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          CSVS=(shards/**/trials.csv)
+          echo "Found ${#CSVS[@]} shard CSV files:"
+          printf '  %s\n' "${CSVS[@]}"
+          if [[ "${#CSVS[@]}" -eq 0 ]]; then
+            echo "No shard CSVs found!" >&2
+            exit 1
+          fi
+          mkdir -p results
+          python3 croc-main/scripts/bench_cmp_scaling.py --merge "${CSVS[@]}" --out results/cmp-scaling
+          python3 croc-main/scripts/plot_cmp_scaling.py --input results/cmp-scaling/trials.csv --out results/cmp-scaling/plots
+
+      - name: Publish scaling summary to GitHub Step Summary
+        if: always()
+        run: |
+          {
+            echo "## Croc_Team-2 CMP Size-Scaling Summary (1 → 1000 MiB)"
+            echo ""
+            echo "Rate: \`${{ inputs.netem_rate || '80mbit' }}\` · Delay: \`${{ inputs.netem_delay || '10ms' }}\` · Repeats: \`${{ inputs.scaling_repeats || '20' }}\` · CMP Sched: \`${{ inputs.cmp_sched || 'static' }}\`"
+            echo ""
+            if [[ -f results/cmp-scaling/summary.md ]]; then
+              cat results/cmp-scaling/summary.md
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload single merged CMP scaling artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: croc-benchmark-cmp-scaling
+          retention-days: 14
+          path: results/cmp-scaling/

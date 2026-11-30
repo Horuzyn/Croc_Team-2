@@ -13,9 +13,13 @@ import tempfile
 import unittest
 from unittest import mock
 
+import zipfile
+
 import bench_adaptive_compress
+import bench_cmp_scaling
 import bench_merkle_resume
 import croc_bench as bench
+import plot_cmp_scaling
 
 
 def row(status, speed="", dataset="text", profile="base"):
@@ -65,6 +69,90 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("10ms", setup[1])
         self.assertEqual(len(setup), 6)  # prio + netem + 4 dport filters
         self.assertEqual(cleanup, ["tc", "qdisc", "del", "dev", "lo", "root"])
+
+
+class ScalingTest(unittest.TestCase):
+    def test_generate_datasets_exact_sizes(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            t_path, t_size, t_sha = bench_cmp_scaling.generate_dataset_file(root, "text", 1)
+            self.assertEqual(t_size, 1 << 20)
+            self.assertEqual(len(t_sha), 64)
+            self.assertTrue(t_path.is_file())
+
+            m_path, m_size, _ = bench_cmp_scaling.generate_dataset_file(root, "mixed", 1)
+            self.assertEqual(m_size, 1 << 20)
+            self.assertTrue(m_path.is_file())
+
+            z_path, z_size, _ = bench_cmp_scaling.generate_dataset_file(root, "zip", 1)
+            self.assertGreater(z_size, 1 << 20)
+            with zipfile.ZipFile(z_path, "r") as zf:
+                info = zf.getinfo("payload.bin")
+                self.assertEqual(info.file_size, 1 << 20)
+                self.assertEqual(info.compress_type, zipfile.ZIP_STORED)
+
+    def test_merge_and_plot_four_charts(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            shard1, shard2 = root / "s1", root / "s2"
+            shard1.mkdir()
+            shard2.mkdir()
+            sizes = [1, 10, 32, 100, 200, 500, 800, 1000]
+            for shard, ds_list in ((shard1, ["text", "mixed"]), (shard2, ["zip"])):
+                log = bench.CsvLog(shard / "trials.csv", bench_cmp_scaling.TRIAL_FIELDS)
+                for ds in ds_list:
+                    for size in sizes:
+                        for trial in (1, 2, 3):
+                            for prof, tp_base, cpu_mult in (
+                                ("base", 10.0, 0.009),
+                                ("upgraded", 12.2 if ds == "text" else 10.8, 0.008),
+                            ):
+                                log.write(
+                                    {
+                                        "suite": "cmp-scaling",
+                                        "profile": prof,
+                                        "dataset": ds,
+                                        "size_mib": size,
+                                        "sched": "static" if prof == "upgraded" else "base",
+                                        "netem_rate": "80mbit",
+                                        "netem_delay": "10ms",
+                                        "file": f"{ds}.bin",
+                                        "bytes": size * bench.MIB,
+                                        "trial": trial,
+                                        "status": "ok",
+                                        "seconds": size / tp_base,
+                                        "mib_per_s": tp_base + trial * 0.1,
+                                        "sha256_ok": True,
+                                        "sender_ready_seconds": 0.06,
+                                        "sender_cpu_s": size * 0.003,
+                                        "receiver_cpu_s": size * cpu_mult + trial * 0.01,
+                                        "receiver_cpu_pct": 10.0,
+                                        "cpu_method": "procfs",
+                                        "binary_sha256": "0",
+                                        "extra_args": "",
+                                        "started_at": "2026-11-30T00:00:00Z",
+                                        "run_dir": "runs/x",
+                                        "error": "",
+                                    }
+                                )
+                log.close()
+
+            merged = root / "merged"
+            rc = bench_cmp_scaling.merge_csvs([shard1, shard2], merged)
+            self.assertEqual(rc, 0)
+            self.assertTrue((merged / "summary.csv").is_file())
+            summary_rows = bench.read_csv(merged / "summary.csv")
+            self.assertEqual(len(summary_rows), len(sizes) * 3 * 2)
+
+            try:
+                import matplotlib  # noqa: F401
+            except ImportError:
+                return
+            outputs = plot_cmp_scaling.generate_all_charts(merged / "trials.csv", root / "plots")
+            self.assertEqual(len(outputs), 4)
+            for png in outputs:
+                self.assertTrue(png.is_file())
+                self.assertGreater(png.stat().st_size, 5000)
 
 
 class CorruptTest(unittest.TestCase):
