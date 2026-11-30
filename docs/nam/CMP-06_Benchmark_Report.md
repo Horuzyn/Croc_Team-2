@@ -153,6 +153,17 @@ Khi chưa cô lập `--sched static` (Run `46392419689`), `croc-upgraded` chạy
 3. **Hạn chế của phép đo:**
    - Môi trường WAN `tc netem` đặt ở `80 mbit / 10 ms` mới mô phỏng đường truyền khá nhanh; trên đường truyền Internet hẹp hơn (10–30 Mbps, RTT 50–100 ms), tỷ lệ chunk nâng lên `DefaultCompression (-1)` sẽ tiến sát 100% và biên độ tăng tốc trên `Text`/`Mixed` sẽ còn cao hơn nữa.
 
+### 6.4. Phạm vi Kích thước Hữu hiệu (Suy luận từ Mã nguồn: 1 MiB → 5,000 MiB)
+
+Ngoài bộ benchmark chuẩn `200 MiB / 800 MiB` của `Doc_2`, có thể suy luận trực tiếp từ các hằng số trong mã nguồn để xác định ngưỡng min, vùng hiệu năng tối ưu và vùng bão hòa của `cmp-adaptive` trên đường truyền WAN (như `80 mbit / 10 ms`):
+
+| Dải kích thước | Cơ sở trực tiếp trong mã nguồn | Hiệu quả dự kiến của `cmp-adaptive` vs `croc-base` |
+|---|---|---|
+| **`≤ 1 MiB`** *(dưới ngưỡng tối thiểu)* | • Chunk = `32 KiB` (`models.TCP_BUFFER_SIZE / 2`).<br>• `AdaptiveController` cần `hystThreshold = 5` chunks liên tiếp/bậc ([controller.go](../../croc-main/src/compress/controller.go#L13)) + làm đầy `SO_SNDBUF` trên 4 luồng TCP (~16–32 chunks = `0.5–1 MiB`).<br>• Thời gian bắt tay PAKE + nối 4 cổng TCP tốn cố định `~0.3–0.5s`. | **Chưa thể hiện rõ:** Truyền data `< 0.1s` (ở 80 Mbps) bị chìm trong `~0.4s` bắt tay PAKE; bộ điều khiển chưa kịp nâng lên `DefaultCompression (-1)` thì file đã truyền xong. |
+| **`10 MiB → 32 MiB`** *(ngưỡng Min hữu hiệu & điểm gãy)* | • `10 MiB` (`320` chunks) → >90% chunks chạy sau pha warmup.<br>• **`32 MiB`** = `bundle.NativeMaxBytes` ([bundle.go](../../croc-main/src/bundle/bundle.go#L18)): tại [`shouldCompressFile`](../../croc-main/src/croc/croc.go#L1460), file `≤ 32 MiB` chỉ đọc `256 KiB` đầu (`compressionSampleSize`); file `> 32 MiB` mới chia 5 cửa sổ (`51.2 KiB`/cửa sổ). | **Bắt đầu thắng rõ (Min hữu hiệu ~`10 MiB`):** Thời gian truyền WAN đủ dài (`~1–3.5s`) để lượng byte tiết kiệm vượt nhiễu PAKE. Riêng quanh mốc `32 MiB`, `croc-base` dễ đoán sai trên file hỗn hợp (chỉ nhìn 256 KiB đầu), còn `CMP` xử lý đúng từng chunk 32 KiB. |
+| **`100 MiB → 500 MiB`** *(vùng **Best Performance**)* | • Chi phí cố định PAKE (`~0.4s`) chỉ còn chiếm `< 1%–4%` tổng thời gian.<br>• `LevelPool` đã warm 100% ở cả 4 workers, TCP qua slow-start nên `netSendDuration` phản ánh đúng băng thông thật `80 Mbps`. | **Tỉ lệ tăng tốc đạt đỉnh ổn định:** Hội tụ về mức trần lý thuyết (`+20%` trên Text, `+8%–10%` trên Mixed ở 80 Mbps) với StdDev nhỏ và 95% CI tách biệt hẳn `croc-base`. Mốc **`200 MiB`** của `Doc_2` nằm trọn trong vùng này. |
+| **`800 MiB → 1,000 → 2,000 → 5,000 MiB`** *(vùng bão hòa tuyến tính)* | • Đường ống `CMP` xử lý cuốn chiếu theo chunk `32 KiB` với `sync.Pool` (`0 allocs/op`) và `AdaptiveController` trạng thái `O(1)` → **bộ nhớ tiêu thụ hằng số `O(workers × 32 KiB)`**, không phình theo dung lượng file dù lên tới `5 GiB`. | **Tỉ lệ `%` speedup bão hòa, lợi ích tuyệt đối tăng tuyến tính:** Phần trăm cải thiện giữ ổn định quanh ngưỡng `200–500 MiB`, nhưng lượng byte & thời gian tiết kiệm tuyệt đối nhân lên theo kích thước (vd: trên file Text `5,000 MiB` qua WAN 80 Mbps, giảm `Wire/Raw` từ `0.646 → 0.571` tiết kiệm thêm `~375 MiB` tương đương **~38–40 giây** thời gian truyền). |
+
 ---
 
 ## 7. Review Chéo Toàn bộ Phần Nộp (`Doc_1` & `Doc_2`)
