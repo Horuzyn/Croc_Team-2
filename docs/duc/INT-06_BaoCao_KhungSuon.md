@@ -8,11 +8,11 @@
 |---|---|---|---|
 | 0 | Bìa: số nhóm, họ tên, MSSV 4 thành viên; bảng phân công | Cả nhóm | Chờ điền |
 | 1 | **Bài 1** Bắt tay & báo hiệu (C1.1–C1.3) | Nhóm đã làm | Chép vào |
-| 2 | **Bài 2** Giám sát socket (C2.1–C2.3) | Nhóm đã làm | Chép vào |
+| 2 | **Bài 2** Giám sát socket (C2.1–C2.3) | Sơn: [SCH-06 §4](../son/SCH-06_Benchmark_Report.md) | 30/11: có lời giải + ảnh local; cần xác nhận/bổ sung ảnh hai máy A/B |
 | 3 | **Bài 3** Wireshark LAN vs Relay (C3.1–C3.3) | Nhóm đã làm | Chép vào |
 | 4 | **Bài 4** Chịu lỗi & resume (C4.1–C4.3) | Long (`MRK-06`) | Chờ Long |
 | 5 | Nâng cấp 1: nén thích ứng theo chunk | Nam: [CMP-06](../nam/CMP-06_Benchmark_Report.md) + số liệu [INT-05 §3.1](INT-04_05_Ket_Qua.md#31-nén-thích-ứng-cmp--cho-nam) | Có sẵn |
-| 6 | Nâng cấp 2: lập lịch động work-stealing | Sơn (`SCH-06`) + số liệu [INT-05 §3.2](INT-04_05_Ket_Qua.md#32-lập-lịch-động-sch--cho-sơn) | Chờ Sơn |
+| 6 | Nâng cấp 2: lập lịch động work-stealing | Sơn: [SCH-06](../son/SCH-06_Benchmark_Report.md) + số liệu [INT-05 §3.2](INT-04_05_Ket_Qua.md#32-lập-lịch-động-sch--cho-sơn) | 30/11: có sẵn, gồm đồ thị từng worker và giới hạn phép đo |
 | 7 | Nâng cấp 3: resume kiểm chứng Merkle | Long (`MRK-06`) + số liệu [INT-05 §3.3](INT-04_05_Ket_Qua.md#33-resume-kiểm-chứng-merkle-mrk--cho-long) | Chờ Long |
 | 8 | Tích hợp, tương thích ngược, kiểm thử | Đức: [INT-04](INT-04_05_Ket_Qua.md#2-int-04-kiểm-thử-tích-hợp) | Có sẵn |
 | 9 | Kết luận, hạn chế, hướng phát triển | Cả nhóm | Chờ viết |
@@ -30,6 +30,7 @@ Gợi ý cho mỗi phần nâng cấp (5–7), theo bảng của [`Doc_2.md`](..
 
 **Nội dung bắt buộc**
 
+- [ ] Bài 2: xác nhận/thay ảnh loopback trong SCH-06 bằng bằng chứng hai máy A/B; dùng số socket/endpoint đo thực tế. UDP discovery của bản đang dùng là **9999** (đã có ảnh và đối chiếu dependency), không chép lại 9009 từ đề mà không giải thích.
 - [ ] Có câu trả lời cho đủ 12 câu C1.1 → C4.3.
 - [ ] **Mỗi câu** có ảnh minh chứng. Thiếu ảnh bị trừ 0,5 điểm/câu.
 - [ ] Mọi ảnh terminal thấy rõ **prompt có username/hostname**.
