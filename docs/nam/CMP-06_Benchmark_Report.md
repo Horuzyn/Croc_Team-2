@@ -160,15 +160,15 @@ Khi chưa cô lập `--sched static` (Run `46392419689`), `croc-upgraded` chạy
 
 #### Biểu đồ Đường Tách riêng 3 Loại dữ liệu (`croc-base` vs `croc-upgraded`)
 
-![Biểu đồ đường Thông lượng WAN từ 1 đến 1000 MiB cho Text, Mixed và ZIP](./assets/cmp_throughput_scaling.png)
+![Biểu đồ đường Mean Throughput WAN từ 1 đến 1000 MiB cho Text, Mixed và ZIP](./assets/cmp_throughput_scaling.png)
 
-![Biểu đồ đường CPU Receiver WAN từ 1 đến 1000 MiB cho Text, Mixed và ZIP](./assets/cmp_cpu_scaling.png)
+![Biểu đồ đường Mean CPU Receiver WAN từ 1 đến 1000 MiB cho Text, Mixed và ZIP](./assets/cmp_cpu_scaling.png)
 
 #### Biểu đồ Đường Tổng hợp 6 Đường (So sánh chéo cả 3 Loại dữ liệu)
 
-![Biểu đồ tổng hợp 6 đường Thông lượng WAN (1 -> 1000 MiB)](./assets/cmp_throughput_combined.png)
+![Biểu đồ tổng hợp 6 đường Mean Throughput WAN (1 -> 1000 MiB)](./assets/cmp_throughput_combined.png)
 
-![Biểu đồ tổng hợp 6 đường CPU Receiver WAN (1 -> 1000 MiB)](./assets/cmp_cpu_combined.png)
+![Biểu đồ tổng hợp 6 đường Mean CPU Receiver WAN (1 -> 1000 MiB)](./assets/cmp_cpu_combined.png)
 
 #### Bảng Tổng hợp Số đo Thực nghiệm `1 → 1,000 MiB` (`n = 20` mỗi điểm)
 
@@ -199,8 +199,8 @@ Khi chưa cô lập `--sched static` (Run `46392419689`), `croc-upgraded` chạy
 | **ZIP** | 800 | 9.45 | 9.45 | 0.0% | 9.4 ± 0.0 | 9.4 ± 0.0 | 2.090 | 2.115 | +1.2% |
 | **ZIP** | 1000 | 9.45 | 9.45 | **0.0%** | 9.4 ± 0.0 | 9.5 ± 0.0 | 2.465 | 2.505 | +1.6% |
 
-**Nhận xét từ dải `1 → 1,000 MiB`:**
-- **Khớp hoàn toàn với suy luận từ mã nguồn:** Tại `1–10 MiB`, chi phí PAKE + warmup `AdaptiveController` (`hystThreshold = 5`) làm 2 đường bám sát nhau (`+1.6%` đến `+7.7%`). Bắt đầu từ mốc **`32 MiB` (`bundle.NativeMaxBytes`)**, khoảng cách tách biệt rõ rệt và hội tụ ổn định qua `100 → 1000 MiB`: tại **`1000 MiB`**, `Text` đạt **`+15.1%`** (tiết kiệm `9.31s`, giảm `3.5%` CPU Receiver) và `Mixed` đạt **`+8.3%`** (tiết kiệm `6.74s`, giảm `4.7%` CPU Receiver), khoảng tin cậy 95% tách biệt hoàn toàn (`±0.0` đến `±0.1`).
+**Nhận xét từ dải `1 → 1,000 MiB` (Mean ± 95% CI trên biểu đồ, P50/Mean trong bảng):**
+- **Khớp hoàn toàn với suy luận từ mã nguồn:** Tại `1–10 MiB`, chi phí PAKE + warmup `AdaptiveController` (`hystThreshold = 5`) làm 2 đường bám sát nhau (`+1.6%` đến `+7.7%`). Bắt đầu từ mốc **`32 MiB` (`bundle.NativeMaxBytes`)**, khoảng cách tách biệt rõ rệt và hội tụ ổn định qua `100 → 1000 MiB`: tại **`1000 MiB`**, `Text` đạt **`+16.1%` Mean Throughput** (tiết kiệm `9.31s` P50, giảm **`3.3%` Mean CPU Receiver**) và `Mixed` đạt **`+8.3%` Mean Throughput** (tiết kiệm `6.74s` P50, giảm **`5.3%` Mean CPU Receiver**), trong khi `ZIP` giữ nguyên ở **`+0.1%` Mean Throughput** với khoảng tin cậy 95% tách biệt hoàn toàn trên các nhóm nén được.
 - **Tập `ZIP` (`0%` suy giảm):** Hai đường `base` và `upgraded` trùng khít ở mọi mốc (`9.45` vs `9.45 MiB/s` tại `1000 MiB`), xác nhận cơ chế skip hoạt động sạch.
 - *(Ghi chú phép đo multi-runner: Ở shard `Mixed 500 MiB`, CPU Receiver tuyệt đối cao hơn `800 MiB` do mỗi shard chạy trên VM runner khác nhau với xung nhịp CPU host hơi khác nhẹ; tuy vậy trong cùng shard `500 MiB`, `croc-upgraded` vẫn giảm `7.6%` CPU Receiver so với `croc-base`.)*
 - **Dự phóng tuyến tính `> 1,000 MiB` (`2,000 → 5,000 MiB`):** Do đường ống `CMP` dùng bộ nhớ hằng số `O(workers × 32 KiB)` và tỉ lệ tăng tốc đã bão hòa từ `500–1000 MiB`, tốc độ tương đối giữ ổn định quanh `+15%` (`Text`) / `+8%` (`Mixed`) nhưng thời gian tiết kiệm tuyệt đối tiếp tục nhân tuyến tính (tới ~**46 giây** cho file Text `5,000 MiB` ở 80 Mbps).

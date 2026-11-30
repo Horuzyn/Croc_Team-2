@@ -82,11 +82,11 @@
 
 #### Kết quả chính tại `1000 MiB` (WAN `tc netem 80mbit/10ms`, $n = 20$)
 
-| Profile | Base P50 | Upgraded P50 | Δ Throughput | Giảm CPU Receiver |
-|---|---|---|---|---|
-| text 1000 MiB | 14.05 MiB/s | **16.17 MiB/s** | **+15.1%** (-9.31s) | **-3.5%** |
-| mixed 1000 MiB | 11.34 MiB/s | **12.28 MiB/s** | **+8.3%** (-6.74s) | **-4.7%** |
-| zip 1000 MiB | 9.45 MiB/s | 9.45 MiB/s | **0.0%** | +1.6% |
+| Profile | Base P50 | Upgraded P50 | Δ P50 Throughput | Δ Mean Throughput (trên biểu đồ) | Giảm CPU Receiver (Mean) |
+|---|---|---|---|---|---|
+| text 1000 MiB | 14.05 MiB/s | **16.17 MiB/s** | **+15.1%** (-9.31s) | **+16.1%** | **-3.3%** |
+| mixed 1000 MiB | 11.34 MiB/s | **12.28 MiB/s** | **+8.3%** (-6.74s) | **+8.3%** | **-5.3%** |
+| zip 1000 MiB | 9.45 MiB/s | 9.45 MiB/s | **0.0%** | **+0.1%** | +1.3% |
 
 #### Dữ liệu E2E WAN `tc netem 80 mbit / 10 ms` (`n = 10`, kết quả chính)
 
@@ -109,7 +109,7 @@
 
 #### Micro-benchmark tiêu biểu (`count=10`, `benchstat`)
 
-| Benchmark | sec/op (± CI) | Thông lượng | allocs/op |
+| Benchmark | sec/op (± CI) | Throughput | allocs/op |
 |---|---|---|---|
 | `EntropyEstimate` | 5.930 µs (±3%) | 5.147 GiB/s | 0 |
 | `BenchmarkIncompressibleChunkDecision/adaptive-raw` | 0.4805 ns (±0%) | — | 0 |
@@ -120,7 +120,7 @@
 #### File đầu ra
 
 * [`docs/nam/CMP-06_Benchmark_Report.md`](../../docs/nam/CMP-06_Benchmark_Report.md): báo cáo đầy đủ (kiến trúc, methodology, `count=10` `benchstat`, E2E localhost $n=20$ & WAN `tc netem` $n=10$, telemetry, 3 biểu đồ, phân tích, cross-review)
-* [`docs/nam/assets/cmp_throughput_scaling.png`](../../docs/nam/assets/cmp_throughput_scaling.png), [`docs/nam/assets/cmp_cpu_scaling.png`](../../docs/nam/assets/cmp_cpu_scaling.png), [`docs/nam/assets/cmp_throughput_combined.png`](../../docs/nam/assets/cmp_throughput_combined.png), [`docs/nam/assets/cmp_cpu_combined.png`](../../docs/nam/assets/cmp_cpu_combined.png): bộ 4 biểu đồ đường (`1 → 1000 MiB`)
+* [`docs/nam/assets/cmp_throughput_scaling.png`](../../docs/nam/assets/cmp_throughput_scaling.png), [`docs/nam/assets/cmp_cpu_scaling.png`](../../docs/nam/assets/cmp_cpu_scaling.png), [`docs/nam/assets/cmp_throughput_combined.png`](../../docs/nam/assets/cmp_throughput_combined.png), [`docs/nam/assets/cmp_cpu_combined.png`](../../docs/nam/assets/cmp_cpu_combined.png): bộ 4 biểu đồ đường (`1 → 1000 MiB`, vẽ **Mean ± 95% CI**, nhãn `Throughput`)
 * [`docs/nam/assets/cmp.png`](../../docs/nam/assets/cmp.png), [`docs/nam/assets/cmp-wan.png`](../../docs/nam/assets/cmp-wan.png), [`docs/nam/assets/cmp_levels.png`](../../docs/nam/assets/cmp_levels.png): bộ biểu đồ bổ trợ (`200 MiB` & telemetry chuyển tầng)
 * [`docs/01_Nam_CMP_Adaptive_Compression.md`](../../docs/01_Nam_CMP_Adaptive_Compression.md): `[x] CMP-06` đã tick với link đến báo cáo
 

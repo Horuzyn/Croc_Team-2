@@ -49,15 +49,17 @@ def _group_points(rows):
         ]
         tp_stats = bench.distribution_stats(tp_vals)
         cpu_stats = bench.distribution_stats(cpu_vals)
+        tp_ci = tp_stats["ci95"] or 0.0
+        cpu_ci = cpu_stats["ci95"] or 0.0
         series.setdefault((ds, prof), []).append(
             {
                 "size_mib": size_mib,
-                "tp_p50": tp_stats["median"],
-                "tp_p10": bench.percentile(tp_vals, 0.10),
-                "tp_p90": bench.percentile(tp_vals, 0.90),
-                "cpu_p50": cpu_stats["median"],
-                "cpu_p10": bench.percentile(cpu_vals, 0.10),
-                "cpu_p90": bench.percentile(cpu_vals, 0.90),
+                "tp_mean": tp_stats["mean"],
+                "tp_lo": tp_stats["mean"] - tp_ci,
+                "tp_hi": tp_stats["mean"] + tp_ci,
+                "cpu_mean": cpu_stats["mean"],
+                "cpu_lo": max(0.0, cpu_stats["mean"] - cpu_ci),
+                "cpu_hi": cpu_stats["mean"] + cpu_ci,
             }
         )
     return series
@@ -87,7 +89,7 @@ def _style_axis(ax, *, x_log=False, rotate_log_ticks=False):
         ax.set_xlim(-35, 1080)
 
 
-def _draw_triptych(series, *, metric_key, p10_key, p90_key, ylabel, title, target, x_log, higher_is_better):
+def _draw_triptych(series, *, metric_key, lo_key, hi_key, ylabel, title, target, x_log, higher_is_better):
     from matplotlib import pyplot as plt
 
     fig, axes = plt.subplots(1, 3, figsize=(15.4, 5.0), facecolor=SURFACE)
@@ -102,8 +104,8 @@ def _draw_triptych(series, *, metric_key, p10_key, p90_key, ylabel, title, targe
             label, color, lstyle, marker = PAIR_COLORS[prof]
             xs = [p["size_mib"] for p in pts]
             ys = [p[metric_key] for p in pts]
-            lo = [p[p10_key] for p in pts]
-            hi = [p[p90_key] for p in pts]
+            lo = [p[lo_key] for p in pts]
+            hi = [p[hi_key] for p in pts]
             vals_all.extend(lo + hi)
             last_vals[prof] = (xs[-1], ys[-1])
             ax.fill_between(xs, lo, hi, color=color, alpha=0.13, linewidth=0)
@@ -167,7 +169,7 @@ def _draw_triptych(series, *, metric_key, p10_key, p90_key, ylabel, title, targe
     fig.text(
         0.015,
         0.01,
-        "Đường: trung vị P50; dải bóng: P10–P90. WAN tc netem 80 mbit / 10 ms, cô lập --sched static.",
+        "Đường: Mean (trung bình); dải bóng: khoảng tin cậy 95% CI. WAN tc netem 80 mbit / 10 ms, cô lập --sched static.",
         color=MUTED,
         fontsize=8.5,
     )
@@ -235,7 +237,7 @@ def _draw_combined(series, *, metric_key, ylabel, title, target, x_log):
     fig.text(
         0.015,
         0.01,
-        "Màu: loại dữ liệu (Text / Hỗn hợp / ZIP) · Nét đứt ○: croc-base · Nét liền ■: croc-upgraded. WAN 80 mbit / 10 ms (--sched static).",
+        "Đường: Mean · Màu: loại dữ liệu (Text / Hỗn hợp / ZIP) · Nét đứt ○: croc-base · Nét liền ■: croc-upgraded. WAN 80 mbit / 10 ms (--sched static).",
         color=MUTED,
         fontsize=8.5,
     )
@@ -265,39 +267,39 @@ def generate_all_charts(trials_csv, out_dir):
     ]
     _draw_triptych(
         series,
-        metric_key="tp_p50",
-        p10_key="tp_p10",
-        p90_key="tp_p90",
-        ylabel="Thông lượng P50 (MiB/s)",
-        title="Thông lượng WAN (80 mbit/10 ms) theo kích thước file: croc-base vs croc-upgraded",
+        metric_key="tp_mean",
+        lo_key="tp_lo",
+        hi_key="tp_hi",
+        ylabel="Mean Throughput (MiB/s)",
+        title="Mean Throughput trên WAN (80 mbit/10 ms) theo kích thước file: croc-base vs croc-upgraded",
         target=outputs[0],
         x_log=True,
         higher_is_better=True,
     )
     _draw_triptych(
         series,
-        metric_key="cpu_p50",
-        p10_key="cpu_p10",
-        p90_key="cpu_p90",
-        ylabel="CPU Receiver P50 (giây)",
-        title="CPU Receiver trên WAN theo kích thước file (thấp hơn = tốt hơn)",
+        metric_key="cpu_mean",
+        lo_key="cpu_lo",
+        hi_key="cpu_hi",
+        ylabel="Mean CPU Receiver (giây)",
+        title="Mean CPU Receiver trên WAN theo kích thước file (thấp hơn = tốt hơn)",
         target=outputs[1],
         x_log=False,
         higher_is_better=False,
     )
     _draw_combined(
         series,
-        metric_key="tp_p50",
-        ylabel="Thông lượng P50 (MiB/s)",
-        title="Tổng hợp Thông lượng WAN (6 đường): Text / Hỗn hợp / ZIP (1 → 1000 MiB)",
+        metric_key="tp_mean",
+        ylabel="Mean Throughput (MiB/s)",
+        title="Tổng hợp Mean Throughput WAN (6 đường): Text / Hỗn hợp / ZIP (1 → 1000 MiB)",
         target=outputs[2],
         x_log=True,
     )
     _draw_combined(
         series,
-        metric_key="cpu_p50",
-        ylabel="CPU Receiver P50 (giây)",
-        title="Tổng hợp CPU Receiver WAN (6 đường): Text / Hỗn hợp / ZIP (1 → 1000 MiB)",
+        metric_key="cpu_mean",
+        ylabel="Mean CPU Receiver (giây)",
+        title="Tổng hợp Mean CPU Receiver WAN (6 đường): Text / Hỗn hợp / ZIP (1 → 1000 MiB)",
         target=outputs[3],
         x_log=False,
     )
