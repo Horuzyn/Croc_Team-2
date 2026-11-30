@@ -286,3 +286,156 @@ func TestMerkleResumeE2E_10MBWith2CorruptChunks(t *testing.T) {
 		t.Fatalf("did not find merkle_verify telemetry event with corrupt_chunks=2 in:\n%s", string(metricsRaw))
 	}
 }
+
+func TestMerkleSelectiveRepairE2E_InTransitAndSchedulerReenqueue(t *testing.T) {
+	const (
+		chunkSize = models.TCP_BUFFER_SIZE / 2
+		fileSize  = 2 * 1024 * 1024 // 2 MiB (64 chunks)
+		badChunk1 = 5
+		badChunk2 = 29
+	)
+	relay := startTestRelay(t, 4)
+	testRoot := t.TempDir()
+	sourceDir := filepath.Join(testRoot, "source")
+	receiveDir := filepath.Join(testRoot, "receive")
+	if err := os.MkdirAll(sourceDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(receiveDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	payload := make([]byte, fileSize)
+	if _, err := rand.Read(payload); err != nil {
+		t.Fatal(err)
+	}
+	wantSum := sha256.Sum256(payload)
+	srcPath := filepath.Join(sourceDir, "intransit_repair.bin")
+	if err := os.WriteFile(srcPath, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(srcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	flipChunksOnDisk := func() {
+		f, err := os.OpenFile(srcPath, os.O_RDWR, 0)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		for _, idx := range []int{badChunk1, badChunk2} {
+			off := int64(idx*chunkSize + 42)
+			_, _ = f.WriteAt([]byte{payload[off] ^ 0xA5}, off)
+		}
+		_ = f.Close()
+		_ = os.Chtimes(srcPath, info.ModTime(), info.ModTime())
+	}
+	restoreChunksOnDisk := func() {
+		f, err := os.OpenFile(srcPath, os.O_RDWR, 0)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		for _, idx := range []int{badChunk1, badChunk2} {
+			off := int64(idx*chunkSize + 42)
+			_, _ = f.WriteAt([]byte{payload[off]}, off)
+		}
+		_ = f.Close()
+		_ = os.Chtimes(srcPath, info.ModTime(), info.ModTime())
+	}
+
+	metricsPath := filepath.Join(testRoot, "repair_metrics.jsonl")
+	secret := fmt.Sprintf("merkle-repair-e2e-%d", time.Now().UnixNano())
+
+	sender, err := New(Options{
+		IsSender:       true,
+		SharedSecret:   secret,
+		Curve:          "p256",
+		RelayAddress:   relay.address,
+		RelayPassword:  models.DEFAULT_PASSPHRASE,
+		RelayPorts:     relay.dataPorts,
+		DisableLocal:   true,
+		NoMultiplexing: true,
+		SchedMode:      SchedModeDynamic,
+		MerkleResume:   true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiver, err := New(Options{
+		IsSender:       false,
+		SharedSecret:   secret,
+		Curve:          "p256",
+		RelayAddress:   relay.address,
+		RelayPassword:  models.DEFAULT_PASSPHRASE,
+		RelayPorts:     relay.dataPorts,
+		DisableLocal:   true,
+		NoMultiplexing: true,
+		NoPrompt:       true,
+		Overwrite:      true,
+		OutDir:         receiveDir,
+		SchedMode:      SchedModeDynamic,
+		MerkleResume:   true,
+		MetricsOut:     metricsPath,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Corrupt 2 chunks in the sender's file right after the receiver receives
+	// the valid MerkleManifest, then restore them once the receiver detects the
+	// 2 corrupt chunks so TypeChunkRepairRequest/Ack repairs them cleanly.
+	doneInjector := make(chan struct{})
+	go func() {
+		defer close(doneInjector)
+		deadline := time.Now().Add(20 * time.Second)
+		for receiver.merkleTreeForFile(0) == nil && time.Now().Before(deadline) {
+			time.Sleep(100 * time.Microsecond)
+		}
+		flipChunksOnDisk()
+		for time.Now().Before(deadline) {
+			receiver.merkle.mu.Lock()
+			corruptSeen := len(receiver.merkle.corruptChunks) >= 2
+			receiver.merkle.mu.Unlock()
+			if corruptSeen {
+				break
+			}
+			time.Sleep(100 * time.Microsecond)
+		}
+		restoreChunksOnDisk()
+	}()
+
+	filesInfo, emptyFolders, totalFolders, err := GetFilesInfo([]string{srcPath}, false, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recvErrCh := make(chan error, 1)
+	go func() {
+		recvErrCh <- receiver.Receive()
+	}()
+	if err := sender.Send(filesInfo, emptyFolders, totalFolders); err != nil {
+		t.Fatalf("sender.Send error: %v", err)
+	}
+	if err := <-recvErrCh; err != nil {
+		t.Fatalf("receiver.Receive error: %v", err)
+	}
+	<-doneInjector
+
+	gotBytes, err := os.ReadFile(filepath.Join(receiveDir, "intransit_repair.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sha256.Sum256(gotBytes) != wantSum {
+		t.Fatal("final SHA-256 mismatch after TypeChunkRepairRequest/Ack")
+	}
+
+	receiver.merkle.mu.Lock()
+	acks := receiver.merkle.repairAcksRecv
+	rounds := receiver.merkle.repairRound
+	receiver.merkle.mu.Unlock()
+	if rounds != 1 || acks != 1 {
+		t.Fatalf("expected 1 repair round and 1 repair ack, got rounds=%d acks=%d", rounds, acks)
+	}
+}

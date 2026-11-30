@@ -105,10 +105,10 @@ flowchart LR
   - **Phụ thuộc:** API `ReenqueueRanges` của **Sơn (`SCH-04`)**.
   - **Tiêu chí hoàn thành (DoD):** E2E test `merkle_resume_test.go`: truyền file 10 MB, ngắt giữa chừng, làm hỏng 2 chunk (64 KiB) trên đĩa, resume → chỉ truyền lại phần thiếu + 64 KiB hỏng, SHA-256 cuối khớp 100%.
 
-- [ ] **`MRK-06`: Thực nghiệm Bài 4 (`Doc_1` + `Doc_2`) & Viết Báo cáo Toàn vẹn** *(Ngày 5–6)*
+- [x] **`MRK-06`: Thực nghiệm Bài 4 (`Doc_1` + `Doc_2`) & Viết Báo cáo Toàn vẹn** *(Ngày 5–6)*
   - **Mô tả kỹ thuật:** Thực hiện kịch bản Bài 4 trên `testfile_800MB.bin`: ngắt kết nối ở ~50% (Ctrl+C hoặc `ss -K`), dùng tool fault-injector làm hỏng 1–5 chunk, resume với `--debug`. Chụp log chứng minh resume offset + sửa đúng chunk hỏng; lập bảng so sánh lượng byte gửi lại (chỉ vài chục KiB) so với truyền lại 800 MB. Trả lời trọn vẹn **Bài 4 (C4.1–C4.3)** của [Doc_1.md](../Doc_1.md#L153-L176) (so sánh TCP Retransmission vs Application Merkle Chunk Resuming).
   - **Phụ thuộc:** Dùng script/fault-injector từ **Đức (`INT-03`)**; nộp bài viết cho **Đức (`INT-06`)**.
-  - **Tiêu chí hoàn thành (DoD):** Có ảnh chụp log rõ username/hostname prompt, bảng định lượng byte tiết kiệm được và lời giải sâu sắc toàn bộ Bài 4.
+  - **Tiêu chí hoàn thành (DoD):** Có ảnh chụp log rõ username/hostname prompt, bảng định lượng byte tiết kiệm được và lời giải sâu sắc toàn bộ Bài 4. (Xem báo cáo: [MRK-06_Merkle_Resume_Report.md](./long/MRK-06_Merkle_Resume_Report.md) · [walkthrough.md](./long/walkthrough.md))
 
 ---
 

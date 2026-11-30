@@ -410,19 +410,35 @@ func (c *Client) processMessageChunkRepairRequest(m message.Message, attempt *tr
 		return err
 	}
 
-	// Wait for any previous sender unit workers to exit cleanly, then re-enqueue
-	// the requested repair ranges for transmission.
+	c.CurrentFileChunkRanges = p.Ranges
+	c.CurrentFileChunkCount = utils.ChunkRangesCount(p.Ranges, fileInfo.Size, models.TCP_BUFFER_SIZE/2)
+	// Fast path (MRK-05 / SCH-04): push the repair ranges onto the active
+	// sender scheduler if workers are still alive; otherwise wait for any
+	// finished workers to exit and launch a dedicated repair sender unit.
+	if enqueued := c.reenqueueActiveSenderRanges(p.Ranges); enqueued > 0 {
+		log.Debugf("sender re-enqueued %d repair chunks onto active scheduler for file %d round %d", enqueued, p.FileIndex, p.Round)
+		return nil
+	}
+
 	c.joinSenderUnit()
 	pathToFile := path.Join(fileInfo.FolderSource, fileInfo.Name)
 	f, err := os.Open(pathToFile)
 	if err != nil {
 		return err
 	}
-	c.CurrentFileChunkRanges = p.Ranges
-	c.CurrentFileChunkCount = utils.ChunkRangesCount(p.Ranges, fileInfo.Size, models.TCP_BUFFER_SIZE/2)
 	c.startSenderUnit(attempt, f, fileInfo.Size, c.currentFileUsesCompression(), p.Ranges, nil)
 	log.Debugf("sender re-enqueued %d repair chunks for file %d round %d", c.CurrentFileChunkCount, p.FileIndex, p.Round)
 	return nil
+}
+
+func (c *Client) reenqueueActiveSenderRanges(ranges []int64) int {
+	c.senderDataMu.Lock()
+	queue := c.senderChunkQueue
+	c.senderDataMu.Unlock()
+	if queue == nil || queue.isUnitFinished() || queue.activeWorkers.Load() == 0 {
+		return 0
+	}
+	return c.ReenqueueRanges(ranges)
 }
 
 func (c *Client) processMessageChunkRepairAck(m message.Message) error {

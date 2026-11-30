@@ -10,10 +10,10 @@
 | 1 | **Bài 1** Bắt tay & báo hiệu (C1.1–C1.3) | Nhóm đã làm | Chép vào |
 | 2 | **Bài 2** Giám sát socket (C2.1–C2.3) | Nhóm đã làm | Chép vào |
 | 3 | **Bài 3** Wireshark LAN vs Relay (C3.1–C3.3) | Nhóm đã làm | Chép vào |
-| 4 | **Bài 4** Chịu lỗi & resume (C4.1–C4.3) | Long (`MRK-06`) | Chờ Long |
+| 4 | **Bài 4** Chịu lỗi & resume (C4.1–C4.3) | Long: [MRK-06 Phần I](../long/MRK-06_Merkle_Resume_Report.md#phần-i-thực-nghiệm--giải-trình-bài-4-doc_1md-c41--c43) | Có sẵn |
 | 5 | Nâng cấp 1: nén thích ứng theo chunk | Nam: [CMP-06](../nam/CMP-06_Benchmark_Report.md) + số liệu [INT-05 §3.1](INT-04_05_Ket_Qua.md#31-nén-thích-ứng-cmp--cho-nam) | Có sẵn |
 | 6 | Nâng cấp 2: lập lịch động work-stealing | Sơn (`SCH-06`) + số liệu [INT-05 §3.2](INT-04_05_Ket_Qua.md#32-lập-lịch-động-sch--cho-sơn) | Chờ Sơn |
-| 7 | Nâng cấp 3: resume kiểm chứng Merkle | Long (`MRK-06`) + số liệu [INT-05 §3.3](INT-04_05_Ket_Qua.md#33-resume-kiểm-chứng-merkle-mrk--cho-long) | Chờ Long |
+| 7 | Nâng cấp 3: resume kiểm chứng Merkle | Long: [MRK-06 Phần II](../long/MRK-06_Merkle_Resume_Report.md#phần-ii-báo-cáo-kỹ-thuật-nâng-cấp-3-doc_2md-resume-ở-mức-chunk-có-kiểm-chứng-cây-merkle--truyền-lại-chọn-lọc) + số liệu [INT-05 §3.3](INT-04_05_Ket_Qua.md#33-resume-kiểm-chứng-merkle-mrk--cho-long) | Có sẵn |
 | 8 | Tích hợp, tương thích ngược, kiểm thử | Đức: [INT-04](INT-04_05_Ket_Qua.md#2-int-04-kiểm-thử-tích-hợp) | Có sẵn |
 | 9 | Kết luận, hạn chế, hướng phát triển | Cả nhóm | Chờ viết |
 
