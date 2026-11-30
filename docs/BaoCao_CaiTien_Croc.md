@@ -80,9 +80,48 @@ Nén thích ứng theo chunk `32 KiB` xử lý đúng điểm mù của cơ ch�
 
 ---
 
-## 4. Cải tiến 3 (`MRK` — Long): Resume Kiểm chứng Cây Merkle & Sửa Chọn lọc
+## 4. Cải tiến 3 (`MRK` — Lương Hiển Long): Resume Kiểm chứng Cây Merkle & Sửa Chọn lọc
 
-> **[Đang chờ hoàn thiện theo chuẩn mẫu Cải tiến 1]** — Sẽ điền đầy đủ theo đúng khung: Pain-point (hỏng chunk âm thầm dẫn tới truyền lại 100% file) & nơi sửa/thêm (`src/merkle/`, `file_manifest.go`, `croc.go` ↔ `SCH.ReenqueueRanges`) → Biểu đồ (`mrk.png`) & Bảng nổi bật (`149% / 2 vòng` → `48–50% / 1 vòng`, tiết kiệm `~800 MiB`) + 3 gạch nhận xét → Trade-off (chi phí băm `+0.28s` khi 0 chunk hỏng) → Kết luận.
+### 4.1. Vấn đề gốc, Tầm quan trọng & Giải pháp
+
+* **Vấn đề cụ thể cần giải quyết:** Cơ chế resume của `croc v11.6.6` (`utils.MissingChunksFile` trong [croc.go](../croc-main/src/croc/croc.go)) chỉ quét các chunk chứa toàn byte `0x00` và kiểm tra hash cả file một lần ở tận cuối phiên. Khi file tải dở có dù chỉ 1 chunk bị hỏng dữ liệu trên đĩa, hệ thống không phát hiện ra lúc resume và đến cuối phiên sai hash buộc phải **gửi lại toàn bộ 100% file** thêm một vòng.
+* **Tầm quan trọng thực tế:** Trong thực tế truyền tệp dung lượng lớn (VM image, bản sao lưu, bộ dữ liệu AI) qua mạng chập chờn hoặc ổ đĩa ghi lỗi ngầm, việc chỉ vì vài chục KiB lỗi mà mất thêm hàng chục phút tải lại cả gigabyte là lãng phí lớn về thời gian và băng thông.
+* **Giải pháp kỹ thuật (thêm mới & sửa đổi tường minh):** Kích hoạt tùy chọn qua `--merkle-resume` (thương lượng PAKE `merkle-chunk-resume-v1`, peer cũ tự fallback về kiểm hash cuối file):
+  * **Thêm mới [merkle.go](../croc-main/src/merkle/merkle.go):** Dựng cây Merkle nhị phân `SHA-256` theo từng lá `32 KiB` (`RFC 6962`: tiền tố `0x00` cho lá, `0x01` cho nút cha), hỗ trợ `VerifyChunk`.
+  * **Thêm mới [resume.go](../croc-main/src/merkle/resume.go):** `ScanResumeFile` dùng worker pool `runtime.NumCPU()` đọc và băm song song phần đã có trên đĩa, trả về hợp nhất `missing ∪ corrupt` để xin bù ngay trong 1 lượt.
+  * **Thêm mới [merkle_resume.go](../croc-main/src/croc/merkle_resume.go) & sửa [croc.go](../croc-main/src/croc/croc.go):** Chia lô `TypeMerkleManifest` (`4,096` lá/bản tin), kiểm chứng từng chunk ngay sau bước giải nén `CMP` và lọc trùng `SCH`, rồi gửi `TypeChunkRepairRequest` nối thẳng vào `SCH.ReenqueueRanges` (+ `unmarkReceivedChunkRanges`, tối đa `3` vòng sửa).
+
+### 4.2. Kết quả Thực nghiệm (Windows 11, relay localhost `127.0.0.1`, file ngẫu nhiên `800 MiB`, ngắt kết nối ở `~50%` và lật 1 byte ở `{0, 1, 3, 5}` chunks, $n = 3$)
+
+![So sánh tỷ lệ gửi lại và thời gian resume với Merkle Resume](./long/assets/mrk.png)
+
+#### Bảng Tổng hợp Kết quả Nổi bật
+
+| Số chunk hỏng | `croc-base` gửi lại | `croc-upgraded` gửi lại | Số vòng (`base → upg`) | Thời gian resume (`base → upg`) | Kết quả nổi bật |
+|---:|---:|---:|---:|---:|---|
+| **0 chunk** | `49.0%` (`411.2 MB`) | `49.4%` (`414.3 MB`) | `1 → 1` | `1.293s → 1.565s` | Không lỗi: `+0.272s` chi phí dựng cây |
+| **1 chunk** | **`148.6%`** (`1,246 MB`) | **`47.7%`** (`400.3 MB`) | **`2 → 1`** | `2.295s → 1.635s` | **Tiết kiệm `~846 MB`**, nhanh hơn **`28.8%`** |
+| **3 chunks** | **`148.7%`** (`1,248 MB`) | **`49.2%`** (`412.5 MB`) | **`2 → 1`** | `2.210s → 1.635s` | **Tiết kiệm `~835 MB`**, nhanh hơn **`26.0%`** |
+| **5 chunks** | **`149.3%`** (`1,252 MB`) | **`49.9%`** (`418.8 MB`) | **`2 → 1`** | `2.200s → 1.635s` | **Tiết kiệm `~833 MB`**, nhanh hơn **`25.7%`** |
+
+#### Nhận xét từ Biểu đồ
+
+* **Xu hướng đồ thị tách làm 2 trạng thái đối lập rõ rệt:** Trên cả 2 biểu đồ của `mrk.png`, `croc-upgraded` giữ mức dữ liệu gửi lại ổn định quanh **`48%–50%`** (`1.635s`) bất kể số chunk hỏng tăng từ `0 → 5`, trong khi `croc-base` nhảy vọt thẳng lên **`~149%`** (`~2.20–2.30s`) ngay khi xuất hiện lỗi.
+* **Giải pháp thể hiện rõ nhất khi có từ `1` chunk hỏng trở lên:** Nhờ `ScanResumeFile` phát hiện chính xác các chunk lật bit ngay lúc bắt đầu resume, `croc-upgraded` chỉ xin bù phần thiếu cộng đúng `N × 32 KiB` lỗi trong **`1` vòng**, tránh được hoàn toàn vòng 2 tải lại cả `800 MiB` như `croc-base` (**tiết kiệm `~795–807 MiB` dữ liệu file**, nhanh hơn **`25.7%–28.8%`**).
+* **Khoảng `0` chunk hỏng không chênh về lưu lượng và chậm hơn nhẹ:** Khi file dở dang sạch hoàn toàn, cả hai bên chỉ cần tải phần thiếu (`~49%` file), nên không phát sinh lợi ích sửa lỗi mà lộ phần chi phí truyền manifest và băm SHA-256 ban đầu (`+0.272s`).
+
+### 4.3. Trade-off
+
+`MRK` đánh đổi **thời gian/CPU băm SHA-256 trên đĩa lúc resume** và **dung lượng control plane gửi mảng hash lá** (`~800 KiB` cho file `800 MiB`):
+
+* **Chi phí đánh đổi thực đo:** Khi `0` chunk hỏng, thời gian resume tăng **`+0.272s`** (`1.293s → 1.565s`) và lượng wire truyền tăng thêm **`~850 KiB`** (gửi `7` lô `TypeMerkleManifest` kèm overhead).
+* **Có xứng đáng không & vì sao:** **Hoàn toàn xứng đáng**, vì chi phí bảo hiểm cố định chỉ mất chưa tới `0.3s` và `< 0.1%` dung lượng file, nhưng khi có dù chỉ `1` chunk lỗi (`32 KiB`) đã cứu được **toàn bộ `800 MiB` truyền lại** (tiết kiệm hàng chục phút trên WAN) và hoàn tất trong `1` vòng duy nhất.
+
+### 4.4. Kết luận
+
+Resume kiểm chứng bằng cây Merkle `SHA-256` nâng khả năng bảo vệ toàn vẹn của `croc` từ mức cả file xuống từng chunk `32 KiB`: giảm lưu lượng truyền lại khi gặp lỗi từ **`~149%` xuống còn `~48%–50%`**, rút ngắn **`25.7%–28.8%`** thời gian khôi phục và vẫn tương thích ngược với `croc-base`.
+
+*(Chi tiết thiết kế RFC 6962 và thực nghiệm Bài 4 xem thêm tại [MRK-06_Merkle_Resume_Report.md](./long/MRK-06_Merkle_Resume_Report.md).)*
 
 ---
 
