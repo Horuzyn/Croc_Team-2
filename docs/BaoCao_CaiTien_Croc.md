@@ -143,35 +143,46 @@ Lập lịch động EWMA kết hợp work-stealing loại bỏ điểm nghẽn 
   * **Thêm mới [resume.go](../croc-main/src/merkle/resume.go):** `ScanResumeFile` dùng worker pool `runtime.NumCPU()` đọc và băm song song phần đã có trên đĩa, trả về hợp nhất `missing ∪ corrupt` để xin bù ngay trong 1 lượt.
   * **Thêm mới [merkle_resume.go](../croc-main/src/croc/merkle_resume.go) & sửa [croc.go](../croc-main/src/croc/croc.go):** Chia lô `TypeMerkleManifest` (`4,096` lá/bản tin), kiểm chứng từng chunk ngay sau bước giải nén `CMP` và lọc trùng `SCH`, rồi gửi `TypeChunkRepairRequest` nối thẳng vào `SCH.ReenqueueRanges` (+ `unmarkReceivedChunkRanges`, tối đa `3` vòng sửa).
 
-### 4.2. Kết quả Thực nghiệm (Windows 11, relay localhost `127.0.0.1`, file ngẫu nhiên `800 MiB`, ngắt kết nối ở `~50%` và lật 1 byte ở `{0, 1, 3, 5}` chunks, $n = 3$)
+### 4.2. Kết quả Thực nghiệm (GitHub Actions Ubuntu Linux, relay loopback `127.0.0.1`, file ngẫu nhiên `10 → 1,000 MiB`, cắt `kill` tại `~50%` và lật 1 byte ở `{0, 3}` chunks — riêng `800 MiB` quét `{0, 1, 3, 5}` chunks, cô lập `--sched static`, $n = 20$)
 
-![So sánh tỷ lệ gửi lại và thời gian resume với Merkle Resume](./long/assets/mrk.png)
+#### Biểu đồ Line Graph Scaling `10 → 1,000 MiB` & Quét `0–5` Chunk hỏng (`800 MiB`)
 
-#### Bảng Tổng hợp Kết quả Nổi bật
+![MRK Wire Resent Scaling 10 đến 1000 MiB](./long/assets/mrk_resend_scaling.png)
 
-| Số chunk hỏng | `croc-base` gửi lại | `croc-upgraded` gửi lại | Số vòng (`base → upg`) | Thời gian resume (`base → upg`) | Kết quả nổi bật |
+![MRK Resume Time Scaling 10 đến 1000 MiB](./long/assets/mrk_time_scaling.png)
+
+![MRK Corrupt Chunk Sweep tại 800 MiB](./long/assets/mrk_corrupt_sweep_800m.png)
+
+#### Bảng Tổng hợp Kết quả Nổi bật (`n = 20`)
+
+| Chunk hỏng | Size (`MiB`) | Vòng (`base → upg`) | Wire gửi lại (`base → upg`) | Thời gian (`base → upg`) | Kết quả nổi bật |
 |---:|---:|---:|---:|---:|---|
-| **0 chunk** | `49.0%` (`411.2 MB`) | `49.4%` (`414.3 MB`) | `1 → 1` | `1.293s → 1.565s` | Không lỗi: `+0.272s` chi phí dựng cây |
-| **1 chunk** | **`148.6%`** (`1,246 MB`) | **`47.7%`** (`400.3 MB`) | **`2 → 1`** | `2.295s → 1.635s` | **Tiết kiệm `~846 MB`**, nhanh hơn **`28.8%`** |
-| **3 chunks** | **`148.7%`** (`1,248 MB`) | **`49.2%`** (`412.5 MB`) | **`2 → 1`** | `2.210s → 1.635s` | **Tiết kiệm `~835 MB`**, nhanh hơn **`26.0%`** |
-| **5 chunks** | **`149.3%`** (`1,252 MB`) | **`49.9%`** (`418.8 MB`) | **`2 → 1`** | `2.200s → 1.635s` | **Tiết kiệm `~833 MB`**, nhanh hơn **`25.7%`** |
+| **`0`** | `100` | `1 → 1` | `49.4 → 49.4 MiB` (`49.4%`) | `0.366s → 0.387s` | Không lỗi: `+0.021s` (`+5.8%`) |
+| **`0`** | `800` | `1 → 1` | `399.3 → 401.4 MiB` (`50.2%`) | `1.238s → 1.610s` | Chi phí `+2.10 MiB`, `+0.373s` (`+30.1%`) |
+| **`0`** | `1,000` | `1 → 1` | `499.1 → 501.6 MiB` (`50.2%`) | `1.141s → 1.566s` | Chi phí `+2.52 MiB` (`0.25%`), `+0.425s` (`+37.3%`) |
+| **`3`** | `100` | **`2 → 1`** | `149.5 → 49.8 MiB` | `0.440s → 0.389s` | **Tiết kiệm `+99.8 MiB`**, nhanh hơn **`+11.6%`** |
+| **`3`** | `500` | **`2 → 1`** | `750.0 → 250.6 MiB` | `0.921s → 0.741s` | **Tiết kiệm `+499.3 MiB`**, nhanh hơn **`+19.5%`** |
+| **`1 / 3 / 5`** | `800` | **`2 → 1`** | `~1,200 → 401 MiB` (`50.1%`) | `1.62–2.24s → 1.32–1.60s` | **Tiết kiệm `+798.5–+799.1 MiB`**, nhanh hơn **`+18.1%–+28.7%`** |
+| **`3`** | `1,000` | **`2 → 1`** | `1,500.6 → 501.7 MiB` | `1.941s → 1.572s` | **Tiết kiệm `+998.9 MiB` (~1 GiB)**, nhanh hơn **`+19.0%`** |
 
 #### Nhận xét từ Biểu đồ
 
-* **Xu hướng đồ thị tách làm 2 trạng thái đối lập rõ rệt:** Trên cả 2 biểu đồ của `mrk.png`, `croc-upgraded` giữ mức dữ liệu gửi lại ổn định quanh **`48%–50%`** (`1.635s`) bất kể số chunk hỏng tăng từ `0 → 5`, trong khi `croc-base` nhảy vọt thẳng lên **`~149%`** (`~2.20–2.30s`) ngay khi xuất hiện lỗi.
-* **Giải pháp thể hiện rõ nhất khi có từ `1` chunk hỏng trở lên:** Nhờ `ScanResumeFile` phát hiện chính xác các chunk lật bit ngay lúc bắt đầu resume, `croc-upgraded` chỉ xin bù phần thiếu cộng đúng `N × 32 KiB` lỗi trong **`1` vòng**, tránh được hoàn toàn vòng 2 tải lại cả `800 MiB` như `croc-base` (**tiết kiệm `~795–807 MiB` dữ liệu file**, nhanh hơn **`25.7%–28.8%`**).
-* **Khoảng `0` chunk hỏng không chênh về lưu lượng và chậm hơn nhẹ:** Khi file dở dang sạch hoàn toàn, cả hai bên chỉ cần tải phần thiếu (`~49%` file), nên không phát sinh lợi ích sửa lỗi mà lộ phần chi phí truyền manifest và băm SHA-256 ban đầu (`+0.272s`).
+* **Xu hướng đồ thị tách thành hai trạng thái ổn định trên toàn dải `10 → 1,000 MiB`:** Trên `mrk_resend_scaling.png` và `mrk_corrupt_sweep_800m.png`, `croc-upgraded` giữ lượng dữ liệu gửi lại quanh **`49.8%–51.6%` (`1` vòng)** bất kể kích thước hay số chunk hỏng (`1, 3, 5`), trong khi `croc-base` nhảy thẳng lên **`149.2%–150.8%` (`2` vòng)** ngay khi phát sinh lỗi.
+* **Giải pháp thể hiện rõ nhất khi có từ `1` chunk hỏng trở lên (đặc biệt dải `500 → 1,000 MiB`):** Nhờ `ScanResumeFile` phát hiện đúng các chunk lật bit ngay lúc bắt đầu, `croc-upgraded` tránh hoàn toàn vòng 2 tải lại 100% file — tiết kiệm **`+499.3 → +998.9 MiB`** lưu lượng mạng và rút ngắn **`18.1%–28.7%`** thời gian khôi phục ngay trên loopback (`800M 3 corrupt`: `2.244s → 1.600s`).
+* **Khoảng `0` chunk hỏng không chênh lưu lượng và lộ chi phí băm `SHA-256`:** Khi file sạch hoàn toàn, cả hai bản chỉ cần tải `~50%` phần thiếu trong `1` vòng; `croc-upgraded` không phát sinh lợi ích sửa lỗi mà cộng thêm chi phí truyền manifest và băm lá (`+0.6% → +5.8%` ở `10–100 MiB`; `+0.136s → +0.425s` tương đương `+22.4% → +37.3%` ở `500–1,000 MiB`).
 
 ### 4.3. Trade-off
 
-`MRK` đánh đổi **thời gian/CPU băm SHA-256 trên đĩa lúc resume** và **dung lượng control plane gửi mảng hash lá** (`~800 KiB` cho file `800 MiB`):
+![Phân tích Trade-off MRK: Chi phí băm & CPU khi sạch vs Lợi ích cứu truyền lại](./long/assets/mrk_tradeoff.png)
 
-* **Chi phí đánh đổi thực đo:** Khi `0` chunk hỏng, thời gian resume tăng **`+0.272s`** (`1.293s → 1.565s`) và lượng wire truyền tăng thêm **`~850 KiB`** (gửi `7` lô `TypeMerkleManifest` kèm overhead).
-* **Có xứng đáng không & vì sao:** **Hoàn toàn xứng đáng**, vì chi phí bảo hiểm cố định chỉ mất chưa tới `0.3s` và `< 0.1%` dung lượng file, nhưng khi có dù chỉ `1` chunk lỗi (`32 KiB`) đã cứu được **toàn bộ `800 MiB` truyền lại** (tiết kiệm hàng chục phút trên WAN) và hoàn tất trong `1` vòng duy nhất.
+`MRK` đánh đổi **thời gian/CPU băm `SHA-256` trên đĩa và từng chunk** cùng **dung lượng Merkle manifest** (`~0.25%` file) trong kịch bản sạch `0` lỗi để đổi lấy khả năng sửa chọn lọc khi gặp chunk hỏng:
+
+* **Chi phí đánh đổi thực đo:** Khi `0` chunk hỏng, `croc-upgraded` tăng **`+0.373s`** (`+2.13s` CPU tổng, `+2.10 MiB` wire) ở `800 MiB` và **`+0.425s`** (`+2.49s` CPU tổng, **`+2.52 MiB`** wire — `0.25%` file) ở `1,000 MiB`.
+* **Có xứng đáng không & vì sao:** **Hoàn toàn xứng đáng**, vì chi phí bảo hiểm cố định chỉ `< 0.43s` trên loopback (`0.25%` lưu lượng), nhưng khi có dù chỉ `1` chunk lỗi đã cứu tới **`+799 → +999 MiB`** (**`~396×` wire ROI** ở `1,000 MiB`, ROI thời gian **`1.7×`** trên loopback và hàng trăm giây trên WAN thật); cờ `--merkle-resume` cho phép bật/tắt tùy ngữ cảnh.
 
 ### 4.4. Kết luận
 
-Resume kiểm chứng bằng cây Merkle `SHA-256` nâng khả năng bảo vệ toàn vẹn của `croc` từ mức cả file xuống từng chunk `32 KiB`: giảm lưu lượng truyền lại khi gặp lỗi từ **`~149%` xuống còn `~48%–50%`**, rút ngắn **`25.7%–28.8%`** thời gian khôi phục và vẫn tương thích ngược với `croc-base`.
+Resume kiểm chứng bằng cây Merkle `SHA-256` thu hẹp phạm vi bảo vệ toàn vẹn của `croc v11.6.6` từ cả file xuống từng chunk `32 KiB`: giảm lưu lượng gửi lại khi có lỗi từ **`~150%` (`2` vòng) xuống `~50%` (`1` vòng)**, tiết kiệm tới **`+998.9 MiB`** tại `1,000 MiB`, rút ngắn **`18.1%–28.7%`** thời gian khôi phục ở dải `500–1,000 MiB` và vẫn tương thích ngược hoàn toàn với `croc-base`.
 
 *(Chi tiết thiết kế RFC 6962 và thực nghiệm Bài 4 xem thêm tại [MRK-06_Merkle_Resume_Report.md](./long/MRK-06_Merkle_Resume_Report.md).)*
 
@@ -179,4 +190,23 @@ Resume kiểm chứng bằng cây Merkle `SHA-256` nâng khả năng bảo vệ 
 
 ## 5. Tổng kết Chung & Hướng Phát triển
 
-> **[Đang chờ hoàn thiện sau khi ghép Cải tiến 2 & 3]** — Bảng tổng hợp 3 cải tiến (*Pain-point → Cải tiến → Mức tăng/tiết kiệm → Đánh đổi*), kiểm chứng tích hợp `INT-04`, hạn chế phép đo và hướng phát triển.
+### 5.1. Bảng Tổng hợp 3 Cải tiến (`n = 20`)
+
+| Cải tiến | Pain-point của `croc v11.6.6` | Hiệu quả định lượng thực đo | Trade-off & Phạm vi tối ưu |
+|---|---|---|---|
+| **1. `CMP`** *(Nam)* | Nén cả file theo `256 KiB` đầu với `HuffmanOnly` cố định | **`+16.1%` TP** (`Text 1000M`), **`-3.3%–-5.3%` CPU Recv**, giữ nguyên **`+0.1%`** trên `ZIP` (WAN `80mbit/10ms`) | Tốn `+1.01–1.64s` CPU Sender (**ROI `6.1×–6.7×`**); LAN không nghẽn tắt qua `--adaptive-compress` |
+| **2. `SCH`** *(Sơn)* | Hàng đợi tĩnh không đo luồng TCP → kẹt đuôi khi 1 luồng chậm | Rút ngắn **`42.8% → 90.8%`** thời gian (`32 KiB/s`, `1 → 800 MiB`, `1,185 MiB/s`) | Tăng `+0.12s` CPU (`800M`, **ROI `4.4×`**); mạng đều siêu nhanh (`512k ≥ 500M`) chậm `-11.4%→-20%` → chuyển `--sched static` |
+| **3. `MRK`** *(Long)* | Resume chỉ quét `0x00`, sai hash cuối gửi lại `100%` file | Giảm wire resend **`~150% (2r) → ~50% (1r)`**, cứu **`+799–999 MiB`**, nhanh hơn **`18.1%–28.7%`** | File sạch `800–1,000M` chậm thêm **`+0.37–0.43s`** (`0.25%` wire); xứng đáng với **`~396×` wire ROI**, opt-in `--merkle-resume` |
+
+### 5.2. Kiểm chứng Tích hợp & Tương thích ngược (`INT-04` — Lê Thành Đức)
+
+Toàn bộ 3 nhánh nâng cấp được ghép vào đường ống thống nhất tại `receiveData` (`AEAD → Lọc trùng SCH → Giải nén 1B CodecHeader CMP → Kiểm chứng Merkle MRK`) và xác minh xanh 100% qua [integration_upgrade_test.go](../croc-main/src/croc/integration_upgrade_test.go) (`go test -race`):
+
+* **`TestUpgradeAllFeaturesTogether`:** Chạy đồng thời cả `CMP + SCH + MRK`, ghi đủ 3 sự kiện telemetry (`chunk_compress`, `stream_stat`, `merkle_verify`) và khớp SHA-256.
+* **`TestUpgradeMerkleRepairsChunkCorruptedInTransit`:** Bơm lỗi chunk ngay lúc truyền ở chế độ `--sched dynamic --adaptive-compress`, hoàn tất sửa chọn lọc `32 KiB` trong đúng `1` vòng nhờ `SCH.unmarkReceivedChunkRanges` + `ReenqueueRanges`.
+* **`TestUpgradeFallsBackWithLegacyPeer` & `TestUpgradeCompatWithCrocBase`:** Xác nhận fallback mượt về `static` / không Merkle khi gặp peer cũ và truyền nhận thông suốt hai chiều **`New ↔ Base`** với binary `croc-base v11.6.6` thật.
+
+### 5.3. Hạn chế Phép đo & Hướng Phát triển
+
+* **Hạn chế phép đo:** Bộ scaling `n = 20` chạy trên GitHub Actions Ubuntu loopback (dùng `tc netem` giả lập WAN cho `CMP`, `--debug-throttle-worker` cho `SCH`, `CountingProxy` cho `MRK`), nên độ biến động phần cứng VM ở mốc `1,000 MiB` (`SCH 32k` & `MRK 0c/3c`) có thể ảnh hưởng cục bộ tới thời gian tường tuyệt đối.
+* **Hướng phát triển:** (1) Bổ sung codec `zstd` tốc độ cao cho `CMP`; (2) Thêm bộ chuyển chế độ tự động `static ↔ dynamic` dựa trên độ lệch tốc độ giữa các socket để vừa cứu nghẽn `32 KiB/s` vừa triệt tiêu overhead trên LAN gigabit; (3) Cache cục bộ danh sách lá Merkle khi truyền tệp đa gigabyte để giảm thời gian quét lại đĩa.
