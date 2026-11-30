@@ -134,6 +134,7 @@ def draw(rows, spec, title, target):
 
     most = max(len(measured(g, panel[0])) for g in groups for panel in panels) or 1
     width, legend_done = min(0.5, 0.8 / most), set()
+    whiskers = False
     for axis, (field, scale, label, text) in zip(axes[0], panels):
         axis.set_facecolor(SURFACE)
         top, labels = 0.0, []
@@ -157,17 +158,57 @@ def draw(rows, spec, title, target):
                     label=None if profile in legend_done else name,
                 )  # fmt: skip
                 legend_done.add(profile)
-                # Từng lượt đo, rải ngang để không đè nhau.
-                spread = [x + (i - (len(points) - 1) / 2) * 0.04 for i in range(len(points))]
-                axis.scatter(spread, points, s=22, color=INK, edgecolors=SURFACE, zorder=3)
+                # Giữ toàn bộ chấm nằm gọn trong thân cột (±width*0.28) kể cả khi n=20.
+                n_pts = len(points)
+                if n_pts > 1:
+                    half_span = min(0.025 * (n_pts - 1), width * 0.28)
+                    spread = [
+                        x - half_span + (2 * half_span * i) / (n_pts - 1)
+                        for i in range(n_pts)
+                    ]
+                else:
+                    spread = [x]
+                dot_size = 12 if n_pts > 8 else 22
+                dot_alpha = 0.65 if n_pts > 8 else 0.95
+                if n_pts >= 5:
+                    whiskers = True
+                    p10 = bench.percentile(points, 0.10)
+                    p90 = bench.percentile(points, 0.90)
+                    axis.plot([x, x], [p10, p90], color=INK, linewidth=1.4, zorder=3)
+                    axis.plot(
+                        [x - width * 0.14, x + width * 0.14],
+                        [p10, p10],
+                        color=INK,
+                        linewidth=1.2,
+                        zorder=3,
+                    )
+                    axis.plot(
+                        [x - width * 0.14, x + width * 0.14],
+                        [p90, p90],
+                        color=INK,
+                        linewidth=1.2,
+                        zorder=3,
+                    )
+                axis.scatter(
+                    spread,
+                    points,
+                    s=dot_size,
+                    alpha=dot_alpha,
+                    color=INK,
+                    edgecolors=SURFACE,
+                    linewidths=0.5,
+                    zorder=4,
+                )
                 top = max([top, value, *points])
                 labels.append((x, value))
         # Nhãn trung vị ở chân cột để không bị đọc nhầm là nhãn của một chấm.
         for x, value in labels:
             inside = value > top * 0.15
+            label_str = text.format(value)
             axis.annotate(
-                text.format(value), (x, 0 if inside else value), xytext=(0, 5),
-                textcoords="offset points", ha="center", fontsize=9,
+                label_str, (x, 0 if inside else value), xytext=(0, 5),
+                textcoords="offset points", ha="center",
+                fontsize=8 if len(label_str) >= 6 else 9,
                 color="white" if inside else INK,
             )  # fmt: skip
         axis.set_title(label, color=INK, fontsize=11, loc="left")
@@ -193,7 +234,8 @@ def draw(rows, spec, title, target):
                 names.append(name)
     if len(names) > 1:
         figure.legend(handles, names, loc="upper right", frameon=False, fontsize=9)
-    figure.text(0.01, 0.01, spec["note"](rows), color=MUTED, fontsize=8.5)
+    note = spec["note"](rows) + (" Râu: P10–P90." if whiskers else "")
+    figure.text(0.01, 0.01, note, color=MUTED, fontsize=8.5)
     figure.tight_layout(rect=(0, 0.04, 1, 0.9 if len(names) > 2 else 0.95))
     figure.savefig(target, dpi=150, facecolor=SURFACE)
     plt.close(figure)
