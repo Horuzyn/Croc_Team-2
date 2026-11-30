@@ -71,30 +71,31 @@
 | `34b3a8b` | Fix: `workflow_dispatch` input `dataset_size` mặc định `full` |
 | `704a0ee` | Fix `EACCES`: bỏ `sudo -E` trước `bench_adaptive_compress.py`; thêm `sudo chmod -R a+rX results` trước artifact upload; sửa `bench_dynamic_sched.py` exit-2 không chặn bước sau |
 | `215d5a9` | Nâng cấp độ tin cậy thống kê (`-count=10` + `benchstat`, `repeats = 20`, tính `P50/Mean/StdDev/P90/P95/95%CI`), thêm job WAN `tc netem` (`80mbit / 10ms`, `wan_repeats = 10`) và sửa link tương đối |
+| `9d52de7` | Thêm input `cmp_sched` mặc định `static` để cô lập thuần `CMP` khỏi overhead của `SCH`, và tùy chọn `skip_micro` |
 
 #### Benchmark Suite (Doc_2) thành công
 
-* Run [`46230517324`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46230517324) (`repeats = 3`, bản khởi tạo) — **success**.
-* Run [`46392419689`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46392419689) (**bản chính thức**, `repeats = 20` localhost + `wan_repeats = 10` WAN `tc netem 80mbit / 10ms` + Go `-count=10` `benchstat`) — **success** cả 2 job song song, 100% SHA-256.
+* Run [`46392419689`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46392419689) (Go `-count=10` `benchstat` + E2E gộp `--sched dynamic`) — **success**.
+* Run [`46402008150`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46402008150) (**bản chính thức cô lập thuần `CMP` với `--sched static`**, `repeats = 20` localhost + `wan_repeats = 10` WAN `tc netem 80mbit / 10ms`) — **success** cả 2 job song song, 100% SHA-256.
 
-#### Dữ liệu E2E Localhost chính (`n = 20`, P50 & Mean ± 95% CI)
-
-| Profile | Base P50 (MiB/s) | Upgraded P50 (MiB/s) | Upgraded Mean ± 95% CI |
-|---|---|---|---|
-| text 200 MiB | 232.5 | 212.0 | 212.5 ± 1.1 |
-| zip 200 MiB | 875.6 | 789.2 | 788.3 ± 4.9 |
-| random 800 MiB | 1302.2 | 1104.5 | 1102.0 ± 5.5 |
-| mixed 200 MiB | 356.4 | 334.2 | 333.0 ± 3.6 |
-
-#### Dữ liệu E2E WAN `tc netem 80 mbit / 10 ms` (`n = 10`)
+#### Dữ liệu E2E WAN `tc netem 80 mbit / 10 ms` (`n = 10`, kết quả chính)
 
 | Profile | Base P50 | Upgraded P50 | Δ Throughput | Giảm CPU Receiver |
 |---|---|---|---|---|
-| text 200 MiB | 12.8 MiB/s | **13.3 MiB/s** | **+4.5%** | **-4.6%** |
-| zip 200 MiB | 9.0 MiB/s | **9.1 MiB/s** | **+1.9%** | **-7.6%** |
-| mixed 200 MiB | 10.7 MiB/s | **11.3 MiB/s** | **+5.9%** | **-11.2%** |
+| text 200 MiB | 10.8 MiB/s | **13.0 MiB/s** | **+20.6%** | **-10.9%** |
+| zip 200 MiB | 8.8 MiB/s | **8.9 MiB/s** | **+0.6%** | **-2.1%** |
+| mixed 200 MiB | 9.9 MiB/s | **10.7 MiB/s** | **+8.0%** | **-0.5%** |
 
-> [!NOTE] Telemetry WAN xác nhận `AdaptiveController` tự nâng level nén lên `BestSpeed (1)` và `DefaultCompression (-1)` trên `text` (`Wire/Raw`: `0.654 -> 0.571`) và `mixed` (`50.0%` `CodecRaw` skip, `Wire/Raw`: `0.825 -> 0.780`).
+> [!NOTE] Telemetry WAN xác nhận `AdaptiveController` tự nâng `23.1%` chunks `text` lên `BestSpeed (1)` (688) và `DefaultCompression (-1)` (791), giảm `Wire/Raw` từ `0.646 -> 0.571`; trên `mixed` bỏ nén `50.0%` `CodecRaw` (3,200/6,400) và giảm `Wire/Raw` từ `0.822 -> 0.777`.
+
+#### Dữ liệu E2E Localhost cô lập (`n = 20`, `--sched static`, kiểm chứng overhead)
+
+| Profile | Base P50 (MiB/s) | Upgraded P50 (MiB/s) | Upgraded Mean ± 95% CI |
+|---|---|---|---|
+| text 200 MiB | 159.5 | 149.9 (-6.0%) | 150.2 ± 1.5 |
+| zip 200 MiB | 577.7 | 572.9 (-0.8%) | 568.2 ± 9.1 |
+| random 800 MiB | 762.4 | 754.6 (-1.0%) | 753.2 ± 4.4 |
+| mixed 200 MiB | 237.6 | 236.7 (-0.4%) | 234.4 ± 3.2 |
 
 #### Micro-benchmark tiêu biểu (`count=10`, `benchstat`)
 
