@@ -19,9 +19,11 @@ import bench_adaptive_compress
 import bench_cmp_scaling
 import bench_dynamic_sched
 import bench_merkle_resume
+import bench_sch_scaling
 import croc_bench as bench
 import plot_cmp_scaling
 import plot_results
+import plot_sch_scaling
 
 
 def row(status, speed="", dataset="text", profile="base"):
@@ -554,6 +556,92 @@ class PlotTest(unittest.TestCase):
             [(suite, name) for suite, _, name, _ in jobs],
             [("adaptive-compress", "cmp"), ("merkle-resume", "mrk"), ("dynamic-sched", "sch")],
         )
+
+
+class SchScalingTest(unittest.TestCase):
+    def test_merge_and_plot_five_english_charts(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            shard1 = root / "s1.csv"
+            shard2 = root / "s2.csv"
+            streams = root / "streams.csv"
+            sizes = [1, 32, 100, 500, 1000]
+            for path, rates in ((shard1, ["512k"]), (shard2, ["32k"])):
+                log = bench.CsvLog(path, bench_sch_scaling.TRIAL_FIELDS)
+                for rate in rates:
+                    for size in sizes:
+                        for prof, mult in (("base", 1.1), ("static", 1.0), ("dynamic", 0.7)):
+                            for trial in (1, 2, 3):
+                                log.write(
+                                    {
+                                        "suite": "sch-scaling",
+                                        "profile": prof,
+                                        "size_mib": size,
+                                        "sched": prof,
+                                        "throttle": "tc",
+                                        "rate": rate,
+                                        "rate_bytes_per_s": 512 * 1024 if rate == "512k" else 32 * 1024,
+                                        "file": f"sch_{size}m.bin",
+                                        "bytes": size * bench.MIB,
+                                        "trial": trial,
+                                        "status": "ok",
+                                        "seconds": size * 0.002 * mult + (0.8 if prof != "dynamic" else 0.0),
+                                        "mib_per_s": 500.0 / mult,
+                                        "sha256_ok": True,
+                                        "sender_ready_seconds": 0.05,
+                                        "sender_cpu_s": size * 0.0012 * (1.05 if prof == "dynamic" else 1.0),
+                                        "receiver_cpu_s": size * 0.0018,
+                                        "receiver_cpu_pct": 10.0,
+                                        "cpu_method": "procfs",
+                                        "binary_sha256": "0",
+                                        "extra_args": "",
+                                        "started_at": "2026-11-30T00:00:00Z",
+                                        "run_dir": "runs/x",
+                                        "error": "",
+                                        "workers": 4,
+                                        "stolen_chunks": 5 if prof == "dynamic" else 0,
+                                        "stream_samples": 10,
+                                    }
+                                )
+                log.close()
+
+            slog = bench.CsvLog(streams, bench_dynamic_sched.STREAM_FIELDS)
+            for rate in ("512k", "32k"):
+                for prof in ("static", "dynamic"):
+                    for wid in range(4):
+                        for t in (0.1, 0.4, 0.8):
+                            slog.write(
+                                {
+                                    "profile": prof,
+                                    "rate": rate,
+                                    "trial": 1,
+                                    "t_seconds": t,
+                                    "worker_id": wid,
+                                    "local_port": 9009 + wid,
+                                    "throughput_bps": 40_000 if wid == 0 else 200_000_000,
+                                    "inflight": 1 if (wid == 0 and t < 0.7) else 0,
+                                    "stolen_chunks": 2 if (prof == "dynamic" and wid > 0 and t > 0.3) else 0,
+                                }
+                            )
+            slog.close()
+
+            merged = root / "merged"
+            rc = bench_sch_scaling.merge_csvs([shard1, shard2], merged, stream_inputs=[streams])
+            self.assertEqual(rc, 0)
+            self.assertTrue((merged / "summary.csv").is_file())
+            self.assertTrue((merged / "streams.csv").is_file())
+
+            try:
+                import matplotlib  # noqa: F401
+            except ImportError:
+                return
+            outputs = plot_sch_scaling.generate_all_charts(
+                merged / "trials.csv", root / "plots", streams_csv=merged / "streams.csv"
+            )
+            self.assertEqual(len(outputs), 5)
+            for png in outputs:
+                self.assertTrue(png.is_file())
+                self.assertGreater(png.stat().st_size, 5000)
 
 
 if __name__ == "__main__":
