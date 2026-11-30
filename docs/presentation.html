@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Croc_Team-2 — Báo cáo Thuyết trình Cải tiến Hiệu suất & Độ tin cậy cho croc</title>
+<style>
+  :root {
+    --bg-outer: #0f172a;
+    --surface: #fcfcfb;
+    --surface-soft: #f3f5f8;
+    --ink: #0f172a;
+    --muted: #475569;
+    --navy: #163a6b;
+    --blue: #1f6fd6;
+    --orange: #e85d22;
+    --green: #009e73;
+    --border: #d8dee8;
+    --code-bg: #eef2f7;
+    --shadow: 0 24px 60px rgba(2, 6, 23, 0.45);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: "Segoe UI", "Inter", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    background: var(--bg-outer);
+    color: var(--ink);
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+
+  /* Thanh điều hướng gọn phía trên */
+  .topbar {
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    padding: 5px 14px;
+    color: #e2e8f0;
+    font-size: 12.5px;
+  }
+
+  .topbar button {
+    background: rgba(255, 255, 255, 0.1);
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .topbar button:hover { background: rgba(31, 111, 214, 0.55); }
+  .topbar button.active { background: var(--blue); border-color: var(--blue); }
+  .topbar .sep { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.18); }
+  .topbar .counter { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 56px; text-align: center; }
+
+  /* Sân khấu 1280x720 co giãn mượt theo mọi màn hình */
+  .stage-wrap {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 46px 18px 22px;
+  }
+
+  .stage {
+    width: 1280px;
+    height: 720px;
+    position: relative;
+    transform-origin: center center;
+    box-shadow: var(--shadow);
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: 34px 44px 36px;
+    display: none;
+    flex-direction: column;
+    background: var(--surface);
+  }
+
+  .slide.active { display: flex; }
+
+  .progress-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--blue), var(--orange));
+    transition: width 0.25s ease;
+    z-index: 10;
+  }
+
+  /* Header chuẩn mỗi slide */
+  .slide-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+    gap: 16px;
+  }
+
+  .kicker {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--blue);
+    margin-bottom: 3px;
+  }
+
+  .kicker.orange { color: var(--orange); }
+  .kicker.green { color: var(--green); }
+  .kicker.muted { color: var(--muted); }
+
+  h1, h2 {
+    color: var(--navy);
+    line-height: 1.18;
+    font-weight: 700;
+  }
+
+  h2 { font-size: 25px; }
+
+  .env-pill {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--navy);
+    background: #eaf1fb;
+    border: 1px solid #c7daf5;
+    padding: 5px 11px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .env-pill.draft {
+    background: #fef3c7;
+    border-color: #fde68a;
+    color: #92400e;
+  }
+
+  .slide-foot {
+    margin-top: auto;
+    padding-top: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    color: var(--muted);
+    border-top: 1px solid #eceff4;
+  }
+
+  code {
+    font-family: "Consolas", "JetBrains Mono", monospace;
+    font-size: 0.9em;
+    background: var(--code-bg);
+    color: #0f172a;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid #dde3ec;
+  }
+
+  /* Cover slide */
+  .cover {
+    background: linear-gradient(135deg, #0f294d 0%, #163a6b 58%, #1d4f91 100%);
+    color: #ffffff;
+    justify-content: space-between;
+    padding: 48px 56px;
+  }
+
+  .cover .badge-top {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    margin-bottom: 18px;
+  }
+
+  .cover h1 {
+    color: #ffffff;
+    font-size: 40px;
+    line-height: 1.15;
+    max-width: 960px;
+    margin-bottom: 14px;
+  }
+
+  .cover .sub {
+    color: #cbd5e1;
+    font-size: 18px;
+    line-height: 1.45;
+    max-width: 880px;
+  }
+
+  .team-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-top: 26px;
+  }
+
+  .team-card {
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+
+  .team-card .tag {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #93c5fd;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .team-card .name { font-size: 18px; font-weight: 700; margin: 4px 0; color: #ffffff; }
+  .team-card .role { font-size: 13px; color: #dbeafe; line-height: 1.35; }
+
+  /* Layout primitives */
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; flex: 1; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; flex: 1; min-height: 0; }
+  .grid-2-weighted { display: grid; grid-template-columns: 1.05fr 1.25fr; gap: 18px; flex: 1; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+
+  .card {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 15px 17px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .card.soft { background: var(--surface-soft); }
+  .card.accent-blue { border-top: 4px solid var(--blue); }
+  .card.accent-orange { border-top: 4px solid var(--orange); }
+  .card.accent-green { border-top: 4px solid var(--green); }
+  .card.accent-navy { border-top: 4px solid var(--navy); }
+  .card.placeholder { border: 2px dashed #cbd5e1; background: #f8fafc; justify-content: center; align-items: center; text-align: center; color: var(--muted); }
+
+  .card-title {
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--navy);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .num-badge {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--navy);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .num-badge.blue { background: var(--blue); }
+  .num-badge.orange { background: var(--orange); }
+  .num-badge.green { background: var(--green); }
+
+  p, li { font-size: 14px; line-height: 1.45; color: var(--ink); }
+  ul { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+  li strong { color: var(--navy); }
+
+  /* Pipeline ngang */
+  .pipeline {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    margin: 6px 0 14px;
+  }
+
+  .pipe-step {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--blue);
+    border-radius: 8px;
+    padding: 11px 12px;
+    position: relative;
+  }
+
+  .pipe-step .step-k { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+  .pipe-step .step-t { font-size: 14px; font-weight: 700; color: var(--navy); margin: 3px 0; }
+  .pipe-step .step-d { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+
+  /* Bảng gọn */
+  table.clean {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  table.clean th {
+    background: var(--navy);
+    color: #fff;
+    text-align: left;
+    padding: 7px 10px;
+    font-weight: 600;
+    font-size: 12.5px;
+  }
+
+  table.clean td {
+    padding: 6.5px 10px;
+    border-top: 1px solid #e6ebf2;
+    vertical-align: middle;
+  }
+
+  table.clean tr:nth-child(even) td { background: #f8fafc; }
+
+  .metric-chip {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-weight: 700;
+    font-size: 12px;
+  }
+
+  .chip-good { background: #e0f2fe; color: #075985; }
+  .chip-warm { background: #ffedd5; color: #9a3412; }
+  .chip-neutral { background: #ecfdf5; color: #065f46; }
+
+  /* Khung ảnh biểu đồ có click zoom */
+  .chart-frame {
+    background: #fcfcfb;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    cursor: zoom-in;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+
+  .chart-frame:hover {
+    border-color: var(--blue);
+    box-shadow: 0 4px 16px rgba(31, 111, 214, 0.12);
+  }
+
+  .chart-frame img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .chart-cap {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 4px;
+    text-align: center;
+  }
+
+  .callout-strip {
+    background: #eef5ff;
+    border: 1px solid #c8ddfa;
+    border-left: 5px solid var(--blue);
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 13.5px;
+    color: var(--navy);
+  }
+
+  .callout-strip.warm {
+    background: #fff4ed;
+    border-color: #fed7aa;
+    border-left-color: var(--orange);
+  }
+
+  /* Lightbox phóng to ảnh */
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.88);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 32px;
+    cursor: zoom-out;
+  }
+
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 95vw; max-height: 92vh; border-radius: 8px; background: #fcfcfb; padding: 8px; }
+
+  /* Ngăn xếp Speaker Notes (bật bằng phím N) */
+  .notes-drawer {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(920px, 92vw);
+    background: rgba(15, 23, 42, 0.94);
+    color: #f1f5f9;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 10px;
+    padding: 12px 18px;
+    font-size: 13.5px;
+    line-height: 1.45;
+    display: none;
+    z-index: 60;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  .notes-drawer.open { display: block; }
+  .notes-drawer .notes-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #93c5fd; font-weight: 700; margin-bottom: 4px; }
+
+  /* Màn hình chọn nhanh Slide (phím G) */
+  .overview {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.95);
+    z-index: 80;
+    display: none;
+    padding: 58px 36px 28px;
+    overflow-y: auto;
+  }
+
+  .overview.open { display: block; }
+  .overview-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    max-width: 1260px;
+    margin: 0 auto;
+  }
+
+  .ov-item {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 12px 14px;
+    color: #f8fafc;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+
+  .ov-item:hover, .ov-item.current { border-color: #60a5fa; transform: translateY(-2px); }
+  .ov-item .ov-n { font-size: 11px; color: #93c5fd; font-weight: 700; text-transform: uppercase; }
+  .ov-item .ov-t { font-size: 14px; font-weight: 600; margin-top: 4px; line-height: 1.35; }
+
+  @media print {
+    body { background: #fff; height: auto; overflow: visible; user-select: text; }
+    .topbar, .notes-drawer, .overview, .lightbox { display: none !important; }
+    .stage-wrap { padding: 0; height: auto; display: block; }
+    .stage { width: 100%; height: auto; transform: none !important; box-shadow: none; border-radius: 0; }
+    .slide { position: relative; display: flex !important; width: 1280px; height: 720px; page-break-after: always; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button id="btnPrev" title="Slide trước (←)">← Trước</button>
+  <span class="counter" id="slideCounter">01 / 13</span>
+  <button id="btnNext" title="Slide sau (→ / Space)">Sau →</button>
+  <span class="sep"></span>
+  <button id="btnGrid" title="Tổng quan các slide (G)">Tổng quan (G)</button>
+  <button id="btnNotes" title="Lời dẫn thuyết trình (N)">Ghi chú nói (N)</button>
+  <button id="btnFull" title="Toàn màn hình (F)">Toàn màn hình (F)</button>
+</div>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage">
+
+    <!-- SLIDE 1: COVER -->
+    <section class="slide cover active" data-title="Trang bìa — Croc_Team-2" data-note="Giới thiệu ngắn gọn: Nhóm 2 tập trung xử lý 3 điểm nghẽn hiệu năng & độ tin cậy cốt lõi của công cụ truyền file croc v11.6.6.">
+      <div>
+        <div class="badge-top">ĐỒ ÁN CẢI TIẾN GIAO THỨC &amp; HIỆU SUẤT MẠNG · CROC_TEAM-2</div>
+        <h1>Nâng cấp Giao thức Truyền dữ liệu Đa luồng <code>croc v11.6.6</code></h1>
+        <p class="sub">Đi thẳng từ 3 điểm nghẽn thực tế — <strong>Nén mù ở mức file</strong>, <strong>Nghẽn đuôi đa luồng TCP</strong>, và <strong>Resume thiếu kiểm chứng chunk</strong> — đến thiết kế, thực nghiệm định lượng và đánh đổi.</p>
+      </div>
+
+      <div>
+        <div class="team-grid">
+          <div class="team-card">
+            <div class="tag">Cải tiến 1 · CMP</div>
+            <div class="name">Nam</div>
+            <div class="role">Nén thích ứng theo từng chunk 32 KiB &amp; điều khiển CPU/WAN</div>
+          </div>
+          <div class="team-card">
+            <div class="tag">Cải tiến 2 · SCH</div>
+            <div class="name">Sơn</div>
+            <div class="role">Lập lịch chunk động EWMA &amp; Work-Stealing đa luồng TCP</div>
+          </div>
+          <div class="team-card">
+            <div class="tag">Cải tiến 3 · MRK</div>
+            <div class="name">Long</div>
+            <div class="role">Cây Merkle SHA-256 &amp; truyền lại chọn lọc chunk hỏng</div>
+          </div>
+          <div class="team-card">
+            <div class="tag">Tích hợp · INT</div>
+            <div class="name">Đức</div>
+            <div class="role">Giao ước chung, bộ đo tự động, kiểm thử tương thích</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: 3 PAIN POINTS -->
+    <section class="slide" data-title="3 Pain-Points của croc v11.6.6" data-note="Không cần giải thích lại croc là gì — nêu thẳng 3 điểm yếu thật trong source code v11.6.6 dẫn tới 3 cải tiến của nhóm.">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Bối cảnh &amp; Động lực</div>
+          <h2>3 Pain-Points Cốt lõi trong <code>croc v11.6.6</code> Nguyên bản</h2>
+        </div>
+        <span class="env-pill">Mục tiêu: Tăng hiệu suất · Giảm lãng phí CPU &amp; Băng thông</span>
+      </div>
+
+      <div class="grid-3">
+        <div class="card accent-blue">
+          <div class="card-title"><span class="num-badge blue">1</span> Nén "mù" ở mức cả file (<code>CMP</code>)</div>
+          <ul>
+            <li><strong>Hiện trạng:</strong> <code>shouldCompressFile</code> chỉ lấy mẫu <code>256 KiB</code> đầu cho cả file; cố định <code>HuffmanOnly (-2)</code>.</li>
+            <li><strong>Hệ quả:</strong> Phán đoán sai trên file hỗn hợp (log + nhị phân/zip), đốt CPU trên vùng entropy cao và không nén sâu khi mạng WAN chậm.</li>
+          </ul>
+        </div>
+
+        <div class="card accent-orange">
+          <div class="card-title"><span class="num-badge orange">2</span> Nghẽn đuôi đa luồng TCP (<code>SCH</code>)</div>
+          <ul>
+            <li><strong>Hiện trạng:</strong> Dùng chung hàng đợi <code>requestedChunkQueue</code>, không đo tốc độ từng kết nối và không cướp lại chunk đang kẹt.</li>
+            <li><strong>Hệ quả:</strong> Cuối phiên, các luồng nhanh xong trước phải đứng chờ 1 luồng nghẽn hoàn tất chunk cuối (tail latency).</li>
+          </ul>
+        </div>
+
+        <div class="card accent-green">
+          <div class="card-title"><span class="num-badge green">3</span> Resume không kiểm chứng chunk (<code>MRK</code>)</div>
+          <ul>
+            <li><strong>Hiện trạng:</strong> <code>MissingChunksFile</code> chỉ quét chunk toàn byte <code>0x00</code> và hash cả file ở tận cuối phiên.</li>
+            <li><strong>Hệ quả:</strong> Chỉ 1 chunk hỏng âm thầm trên đĩa cũng làm sai hash cuối, buộc gửi lại <strong>100% file</strong> thêm 1 vòng.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout-strip" style="margin-top: 14px;">
+        <strong>Nguyên tắc thiết kế chung:</strong> 3 cải tiến chạy song song, tự thương lượng qua <strong>PAKE Feature Flags</strong> — tương thích ngược 100% với <code>croc-base</code>.
+      </div>
+      <div class="slide-foot"><span>Croc_Team-2 · Nâng cấp croc v11.6.6</span><span>Slide 2 / 13</span></div>
+    </section>
+
+    <!-- SLIDE 3: SHARED ARCHITECTURE -->
+    <section class="slide" data-title="Kiến trúc Tích hợp & Thương lượng PAKE (INT)" data-note="Nhấn mạnh 3 nâng cấp ghép mượt vào đường ống dữ liệu của croc, không làm vỡ tương thích ngược.">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Kiến trúc Tổng thể · INT</div>
+          <h2>Đường ống Tích hợp &amp; Thương lượng Tính năng PAKE</h2>
+        </div>
+        <span class="env-pill">Phạm vi sửa chủ yếu ở tầng Application (L7)</span>
+      </div>
+
+      <div class="pipeline">
+        <div class="pipe-step" style="border-left-color: var(--navy);">
+          <div class="step-k">Bước 1 · Handshake</div>
+          <div class="step-t">PAKE Features</div>
+          <div class="step-d">Trao đổi 3 cờ tính năng; peer cũ tự fallback hành vi gốc.</div>
+        </div>
+        <div class="pipe-step" style="border-left-color: var(--navy);">
+          <div class="step-k">Bước 2 · Bảo mật</div>
+          <div class="step-t">Decrypt AEAD</div>
+          <div class="step-d"><code>AES-256-GCM</code> giải mã &amp; kiểm tra tag 128-bit.</div>
+        </div>
+        <div class="pipe-step" style="border-left-color: var(--orange);">
+          <div class="step-k">Bước 3 · SCH</div>
+          <div class="step-t">Idempotent Check</div>
+          <div class="step-d">Lọc chunk trùng khi work-stealing; mở khóa sửa chunk lỗi.</div>
+        </div>
+        <div class="pipe-step" style="border-left-color: var(--blue);">
+          <div class="step-k">Bước 4 · CMP</div>
+          <div class="step-t">1B CodecHeader</div>
+          <div class="step-d"><code>0x00</code> ghi thẳng; <code>0x01</code> gọi <code>DecompressTo</code>.</div>
+        </div>
+        <div class="pipe-step" style="border-left-color: var(--green);">
+          <div class="step-k">Bước 5 · MRK</div>
+          <div class="step-t">Merkle Verify</div>
+          <div class="step-d">Kiểm SHA-256 lá 32 KiB; sai thì xin gửi lại đúng chunk.</div>
+        </div>
+      </div>
+
+      <table class="clean">
+        <thead>
+          <tr>
+            <th>Nâng cấp</th>
+            <th>Cờ CLI</th>
+            <th>PAKE Feature Flag</th>
+            <th>Sự kiện Telemetry JSONL (<code>--metrics-out</code>)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Nén thích ứng (<code>CMP</code>)</strong></td>
+            <td><code>--adaptive-compress</code></td>
+            <td><code>adaptive-chunk-compress-v1</code></td>
+            <td><code>chunk_compress</code> (entropy, level, raw/wire bytes)</td>
+          </tr>
+          <tr>
+            <td><strong>2. Lập lịch động (<code>SCH</code>)</strong></td>
+            <td><code>--sched dynamic|static</code></td>
+            <td><code>dynamic-chunk-sched-v1</code></td>
+            <td><code>stream_stat</code> (throughput EWMA, inflight, steals)</td>
+          </tr>
+          <tr>
+            <td><strong>3. Resume Merkle (<code>MRK</code>)</strong></td>
+            <td><code>--merkle-resume</code></td>
+            <td><code>merkle-chunk-resume-v1</code></td>
+            <td><code>merkle_verify</code> (corrupt chunks, saved/retransmitted)</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="slide-foot"><span>Khung chung toàn nhóm · INT-01 / INT-04</span><span>Slide 3 / 13</span></div>
+    </section>
+
+    <!-- SLIDE 4: CMP SOLUTION (GOLD TEMPLATE) -->
+    <section class="slide" data-title="CMP (1/4) — Giải pháp Nén Thích ứng" data-note="Nhấn mạnh: vừa tránh nén thừa dữ liệu nén sẵn, vừa chủ động nén sâu trên mạng chậm, chỉ sửa/thêm gọn trong src/compress và khung 1B ở croc.go.">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Cải tiến 1 · CMP (Nam)</div>
+          <h2>Nén Thích ứng theo Chunk <code>32 KiB</code>: Giải pháp &amp; Vị trí Sửa đổi</h2>
+        </div>
+        <span class="env-pill">Tùy chọn <code>--adaptive-compress</code> · Giữ chunk <code>32 KiB</code></span>
+      </div>
+
+      <div class="grid-2-weighted">
+        <div class="col">
+          <div class="card accent-orange">
+            <div class="card-title"><span class="num-badge orange">!</span> Vấn đề gốc &amp; Tầm quan trọng thực tế</div>
+            <ul>
+              <li><strong>Điểm mù của <code>croc v11.6.6</code>:</strong> <code>shouldCompressFile</code> (<code>croc.go</code>) quyết định 1 lần qua <code>256 KiB</code> đầu file và khóa cứng <code>HuffmanOnly (-2)</code>.</li>
+              <li><strong>Tác động thực tế:</strong> Truyền thư mục dev, log kèm <code>.zip</code>/artifact, backup hỗn hợp qua VPN/WAN rất dễ vừa <strong>đốt CPU vô ích</strong> vừa <strong>nghẽn băng thông</strong>.</li>
+            </ul>
+          </div>
+
+          <div class="card accent-navy" style="flex: 1;">
+            <div class="card-title"><span class="num-badge">⚙</span> Chỗ sửa đổi ở đâu?</div>
+            <ul>
+              <li><strong>Thay thế trong <code>src/croc/croc.go</code>:</strong> Bỏ phán đoán cả file khi peer hỗ trợ <code>adaptive-chunk-compress-v1</code>; bọc khung <code>[1B CodecHeader][8B Offset LE]</code> tại <code>sendData</code>/<code>receiveData</code> (giữ nhánh cũ cho <code>croc-base</code>).</li>
+              <li><strong>Thêm mới 4 file trong <code>src/compress/</code>:</strong> Tách biệt logic khỏi core cũ để dễ kiểm thử &amp; không ảnh hưởng luồng mặc định.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card accent-blue">
+          <div class="card-title"><span class="num-badge blue">✓</span> Cơ chế Vận hành 3 Tầng (Zero-Alloc Hot Path)</div>
+          <ul>
+            <li><strong>Tầng 1 — <code>entropy.go</code> (<code>EntropyEstimate</code>):</strong> Lấy mẫu nhanh Shannon entropy (stride 4, <code>0 allocs/op</code>). Nếu <code>&gt; 7.5 bits/byte</code> → gán ngay <code>CodecRaw (0x00)</code>, bỏ qua <code>flate</code>.</li>
+            <li><strong>Tầng 2 — <code>adaptive.go</code> (<code>AdaptiveCompressChunk</code>):</strong> Nén thử ở mức gợi ý; nếu dung lượng giảm <code>&lt; 4%</code> (<code>&gt;= 0.96 × raw</code>) → hủy bản nén, gửi <code>CodecRaw</code> để Receiver không phải giải nén.</li>
+            <li><strong>Tầng 3 — <code>controller.go</code> &amp; <code>level_pool.go</code>:</strong> <code>AdaptiveController</code> tính EWMA tỉ lệ <code>t_compress / (t_compress + t_net_send)</code> với ngưỡng trễ <code>hystThreshold = 5</code> chunk, tự chuyển 3 <code>sync.Pool</code> buffer:
+              <br><code>HuffmanOnly (-2) ↔ BestSpeed (1) ↔ Default (-1)</code>.</li>
+          </ul>
+          <div class="callout-strip" style="margin-top: auto;">
+            <strong>Micro-benchmark:</strong> <code>EntropyEstimate</code> chỉ tốn <code>5.93 µs/chunk</code> (<code>5.15 GiB/s</code>, <code>0 allocs</code>).
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Cải tiến 1 · Thiết kế &amp; Vị trí mã nguồn</span><span>Slide 4 / 13</span></div>
+    </section>
+
+    <!-- SLIDE 5: CMP RESULTS PART 1 (COMBINED 6-LINE CHARTS) -->
+    <section class="slide" data-title="CMP (2/4) — Tổng hợp 6 Đường (1 → 1,000 MiB)" data-note="Giải thích trong 1 câu: Để đo sát đường truyền Internet thay vì loopback vô hạn băng thông, nhóm em dùng tc netem của Linux giả lập mạng WAN 80 Mbps, độ trễ 10 ms.">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Cải tiến 1 · CMP (Nam) — Kết quả 1/2</div>
+          <h2>So sánh chéo 3 Loại dữ liệu (<code>1 → 1,000 MiB</code>): Throughput &amp; CPU Receiver</h2>
+        </div>
+        <span class="env-pill">Giả lập WAN: Linux <code>tc netem 80 Mbps / 10 ms</code> · <code>n=20</code> · <code>--sched static</code></span>
+      </div>
+
+      <div class="grid-2">
+        <div class="chart-frame" data-zoom="./nam/assets/cmp_throughput_combined.png">
+          <img src="./nam/assets/cmp_throughput_combined.png" alt="Tổng hợp Mean Throughput WAN 6 đường">
+          <div class="chart-cap">Mean Throughput (MiB/s) — Nét đứt: <code>croc-base</code> · Nét liền: <code>croc-upgraded</code> (click để phóng to)</div>
+        </div>
+        <div class="chart-frame" data-zoom="./nam/assets/cmp_cpu_combined.png">
+          <img src="./nam/assets/cmp_cpu_combined.png" alt="Tổng hợp Mean CPU Receiver WAN 6 đường">
+          <div class="chart-cap">Mean CPU Receiver (giây, thấp hơn = tốt hơn) — Vùng tô bóng là phần CPU tiết kiệm được</div>
+        </div>
+      </div>
+
+      <div class="callout-strip" style="margin-top: 12px;">
+        <strong>Mốc ổn định <code>1000 MiB</code>:</strong>
+        <span class="metric-chip chip-good">Text: +16.1% Throughput · -3.3% CPU Recv</span>
+        <span class="metric-chip chip-warm">Mixed: +8.3% Throughput · -5.3% CPU Recv</span>
+        <span class="metric-chip chip-neutral">ZIP: +0.1% (không lãng phí CPU)</span>
+      </div>
+
+      <div class="slide-foot"><span>Dữ liệu thực nghiệm: 960/960 lượt đạt SHA-256 100% (Run 46418451402)</span><span>Slide 5 / 13</span></div>
+    </section>
+
+    <!-- SLIDE 6: CMP RESULTS PART 2 (TRIPTYCH CHARTS + TABLE + 3 BULLETS) -->
+    <section class="slide" data-title="CMP (3/4) — Phân tách Từng loại & Nhận xét" data-note="Chỉ cần đọc đúng 3 ý chính: (1) Xu hướng tương đồng trên cả 4 ảnh, (2) Đỉnh rõ nhất ở Text & Mixed 100-200M / ổn định 800-1000M, (3) Vì sao ZIP và 1-10M ít chênh lệch.">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Cải tiến 1 · CMP (Nam) — Kết quả 2/2</div>
+          <h2>Phân tách Từng loại dữ liệu, Bảng Nổi bật &amp; Nhận xét</h2>
+        </div>
+        <span class="env-pill">Đường Mean · Dải <code>95% CI</code> · <code>20</code> lượt/mốc</span>
+      </div>
+
+      <div class="grid-2" style="flex: 0 0 285px;">
+        <div class="chart-frame" data-zoom="./nam/assets/cmp_throughput_scaling.png">
+          <img src="./nam/assets/cmp_throughput_scaling.png" alt="Mean Throughput tách riêng 3 loại">
+        </div>
+        <div class="chart-frame" data-zoom="./nam/assets/cmp_cpu_scaling.png">
+          <img src="./nam/assets/cmp_cpu_scaling.png" alt="Mean CPU Receiver tách riêng 3 loại">
+        </div>
+      </div>
+
+      <div class="grid-2-weighted" style="margin-top: 12px;">
+        <div>
+          <table class="clean">
+            <thead>
+              <tr>
+                <th>Dữ liệu</th>
+                <th>Biên độ <code>32→1000M</code></th>
+                <th><code>1000M</code> (<code>base → upg</code>)</th>
+                <th>Chính</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Text</strong></td>
+                <td><code>+13.4% → +16.5%</code></td>
+                <td><code>13.95 → 16.19 MiB/s</code></td>
+                <td><span class="metric-chip chip-good">+16.1% TP · -3.3% CPU</span></td>
+              </tr>
+              <tr>
+                <td><strong>Mixed</strong></td>
+                <td><code>+4.3% → +13.1%</code></td>
+                <td><code>11.32 → 12.26 MiB/s</code></td>
+                <td><span class="metric-chip chip-warm">+8.3% TP · -5.3% CPU</span></td>
+              </tr>
+              <tr>
+                <td><strong>ZIP</strong></td>
+                <td><code>-4.2% → +0.6%</code></td>
+                <td><code>9.44 → 9.45 MiB/s</code></td>
+                <td><span class="metric-chip chip-neutral">+0.1% TP</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card soft" style="padding: 11px 15px;">
+          <ul style="gap: 5px;">
+            <li><strong>Xu hướng tương đồng cao:</strong> Trên cả 4 đồ thị, từ mốc <code>32 MiB</code> trở đi đường nâng cấp tách ổn định khỏi <code>croc-base</code> với dải <code>95% CI</code> hẹp.</li>
+            <li><strong>Rõ nhất ở <code>Text</code> và từ <code>≥ 32 MiB</code>:</strong> Bứt lên từ <code>32M</code> (<code>+16.5%</code>), đỉnh <code>%</code> của <code>Mixed</code> ở <code>100–200M</code> (<code>+13.1%</code>), và tiết kiệm giây lớn nhất tại <code>800–1000M</code> (<code>9.95s</code>).</li>
+            <li><strong>2 khoảng còn lại chênh nhỏ:</strong> <code>ZIP</code> bão hòa entropy nên cả 2 đều skip nén; <code>Mixed</code> có 50% byte ngẫu nhiên nên lợi ích băng thông chia đôi (còn <code>1–10M</code> bị PAKE lấn át).</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Click vào từng biểu đồ để phóng to chi tiết 95% CI</span><span>Slide 6 / 13</span></div>
+    </section>
+
+    <!-- SLIDE 7: CMP TRADE-OFF & CONCLUSION -->
+    <section class="slide" data-title="CMP (4/4) — Trade-off & Kết luận" data-note="Nhấn mạnh ROI: trên phiên WAN ~62-88s, CPU Sender chỉ bỏ thêm 1.0-1.6s rỗi để mua 6.8-9.9s thời gian chờ thực tế (gấp 6.1-6.7 lần).">
+      <div class="slide-head">
+        <div>
+          <div class="kicker">Cải tiến 1 · CMP (Nam) — Đánh đổi &amp; Kết luận</div>
+          <h2>Phân tích Trade-off: Chi phí CPU Sender vs Thời gian Tiết kiệm</h2>
+        </div>
+        <span class="env-pill">ROI <code>6.1×</code> (Text) · <code>6.7×</code> (Mixed) trên WAN</span>
+      </div>
+
+      <div class="chart-frame" style="flex: 0 0 365px;" data-zoom="./nam/assets/cmp_tradeoff.png">
+        <img src="./nam/assets/cmp_tradeoff.png" alt="Phân tích Trade-off CMP">
+      </div>
+
+      <div class="grid-2-weighted" style="margin-top: 12px;">
+        <div class="card accent-orange" style="padding: 12px 15px;">
+          <div class="card-title"><span class="num-badge orange">⚖</span> Trade-off thực đo</div>
+          <ul style="gap: 5px;">
+            <li><strong>Đánh đổi gì:</strong> Tại <code>1000M</code> WAN, <code>Mean CPU Sender</code> tăng <code>+1.64s</code> (Text) và <code>+1.01s</code> (Mixed), cộng <code>1B/chunk</code> header; trên Localhost không nghẽn, Text chậm <code>-6.0%</code> (<code>+0.08s</code>).</li>
+            <li><strong>Vì sao xứng đáng:</strong> Sender chỉ mượn <code>&lt; 3%</code> CPU rỗi chờ TCP để tiết kiệm <code>6.75–9.95s</code> truyền thật (<strong>ROI <code>6.1×–6.7×</code></strong>) và giảm CPU Receiver; LAN nhanh có thể tắt qua opt-in.</li>
+          </ul>
+        </div>
+
+        <div class="card accent-navy" style="padding: 12px 15px;">
+          <div class="card-title"><span class="num-badge">✓</span> Kết luận Cải tiến 1</div>
+          <p style="font-size: 13.8px;">Nén thích ứng theo chunk <code>32 KiB</code> giải quyết triệt để điểm mù nén cả file của <code>croc v11.6.6</code>: tăng tới <strong><code>+16.1%</code> Throughput</strong> và giảm <strong><code>3.3%–5.3%</code> CPU Receiver</strong> trên WAN, trong khi giữ nguyên hiệu năng trên dữ liệu nén sẵn và tương thích ngược với <code>croc-base</code>.</p>
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Hoàn chỉnh phần mẫu Cải tiến 1 (CMP)</span><span>Slide 7 / 13</span></div>
+    </section>
+
+    <!-- SLIDE 8: SCH PLACEHOLDER (TEMPLATE PART 1) -->
+    <section class="slide" data-title="SCH (1/2) — Giải pháp [Chờ hoàn thiện]" data-note="Khung mẫu cho Cải tiến 2 (Sơn): sẽ điền pain-point tail latency & kiến trúc StreamTracker + Work-Stealing + Idempotent Receive.">
+      <div class="slide-head">
+        <div>
+          <div class="kicker muted">Cải tiến 2 · SCH (Sơn) — Thiết kế [Khung chờ]</div>
+          <h2>Lập lịch Chunk Động &amp; Work-Stealing đa luồng TCP</h2>
+        </div>
+        <span class="env-pill draft">Khung mẫu — Chờ ghép từ <code>SCH-06</code></span>
+      </div>
+      <div class="card placeholder" style="flex: 1;">
+        <h3 style="color: var(--navy); margin-bottom: 8px;">Khung Slide 8 — Học theo cấu trúc Slide 4 (<code>CMP</code>)</h3>
+        <p style="max-width: 720px; color: var(--muted);">Sẽ điền ngắn gọn: <strong>Pain-point</strong> (nghẽn đuôi cuối phiên khi 1 kết nối TCP chậm giữ chunk) · <strong>Tầm quan trọng thực tế</strong> (mạng đa đường/Wi-Fi bất ổn) · <strong>Nơi sửa/thêm</strong> (<code>stream_metrics.go</code>, <code>chunk_scheduler.go</code>, idempotent bitmap trong <code>croc.go</code>).</p>
+      </div>
+      <div class="slide-foot"><span>Cải tiến 2 · Chờ hoàn thiện sau khi duyệt mẫu CMP</span><span>Slide 8 / 13</span></div>
+    </section>
+
+    <!-- SLIDE 9: SCH PLACEHOLDER (TEMPLATE PART 2) -->
+    <section class="slide" data-title="SCH (2/2) — Kết quả & Trade-off [Chờ hoàn thiện]" data-note="Khung mẫu cho kết quả Sơn: nhúng sch.png, streams-32k.png, streams-512k.png, 3 gạch nhận xét + trade-off.">
+      <div class="slide-head">
+        <div>
+          <div class="kicker muted">Cải tiến 2 · SCH (Sơn) — Kết quả &amp; Trade-off [Khung chờ]</div>
+          <h2>Hiệu quả Work-Stealing khi 1 Luồng TCP bị bóp băng thông</h2>
+        </div>
+        <span class="env-pill draft">Khung mẫu — Chờ ghép biểu đồ <code>SCH</code></span>
+      </div>
+      <div class="card placeholder" style="flex: 1;">
+        <h3 style="color: var(--navy); margin-bottom: 8px;">Khung Slide 9 — Học theo cấu trúc Slide 6 &amp; 7</h3>
+        <p style="max-width: 740px; color: var(--muted);">Sẽ chèn <code>sch.png</code>, <code>streams-32k.png</code>, <code>streams-512k.png</code> · Bảng <code>32 KiB/s (-32.47%)</code> &amp; <code>512 KiB/s (-4.54%)</code> · 3 gạch đầu dòng nhận xét · Trade-off (gửi trùng chunk steal trên dây &amp; giới hạn đo localhost).</p>
+      </div>
+      <div class="slide-foot"><span>Cải tiến 2 · Chờ hoàn thiện sau khi duyệt mẫu CMP</span><span>Slide 9 / 13</span></div>
+    </section>
+
+    <!-- SLIDE 10: MRK PLACEHOLDER (TEMPLATE PART 1) -->
+    <section class="slide" data-title="MRK (1/2) — Giải pháp [Chờ hoàn thiện]" data-note="Khung mẫu cho Cải tiến 3 (Long): cây Merkle SHA-256 lá 32 KiB và truyền lại chọn lọc nối ReenqueueRanges.">
+      <div class="slide-head">
+        <div>
+          <div class="kicker muted">Cải tiến 3 · MRK (Long) — Thiết kế [Khung chờ]</div>
+          <h2>Cây Merkle <code>SHA-256</code> &amp; Truyền lại Chọn lọc Chunk hỏng</h2>
+        </div>
+        <span class="env-pill draft">Khung mẫu — Chờ ghép từ <code>MRK-06</code></span>
+      </div>
+      <div class="card placeholder" style="flex: 1;">
+        <h3 style="color: var(--navy); margin-bottom: 8px;">Khung Slide 10 — Học theo cấu trúc Slide 4 (<code>CMP</code>)</h3>
+        <p style="max-width: 740px; color: var(--muted);">Sẽ điền ngắn gọn: <strong>Pain-point</strong> (chỉ kiểm <code>0x00</code> khi resume → hỏng 1 chunk gửi lại 100% file) · <strong>Nơi sửa/thêm</strong> (<code>src/merkle/</code>, <code>file_manifest.go</code>, <code>TypeMerkleManifest</code> / <code>ChunkRepairRequest</code> nối <code>SCH.ReenqueueRanges</code>).</p>
+      </div>
+      <div class="slide-foot"><span>Cải tiến 3 · Chờ hoàn thiện sau khi duyệt mẫu CMP</span><span>Slide 10 / 13</span></div>
+    </section>
+
+    <!-- SLIDE 11: MRK PLACEHOLDER (TEMPLATE PART 2) -->
+    <section class="slide" data-title="MRK (2/2) — Kết quả & Trade-off [Chờ hoàn thiện]" data-note="Khung mẫu cho kết quả Long: nhúng mrk.png (gửi lại 149% -> 48-50%, tiết kiệm ~800 MiB) + trade-off +0.28s khi 0 chunk hỏng.">
+      <div class="slide-head">
+        <div>
+          <div class="kicker muted">Cải tiến 3 · MRK (Long) — Kết quả &amp; Trade-off [Khung chờ]</div>
+          <h2>Tiết kiệm Lưu lượng Truyền lại khi Cắt mạng &amp; Hỏng Chunk</h2>
+        </div>
+        <span class="env-pill draft">Khung mẫu — Chờ ghép biểu đồ <code>MRK</code></span>
+      </div>
+      <div class="card placeholder" style="flex: 1;">
+        <h3 style="color: var(--navy); margin-bottom: 8px;">Khung Slide 11 — Học theo cấu trúc Slide 6 &amp; 7</h3>
+        <p style="max-width: 740px; color: var(--muted);">Sẽ chèn <code>mrk.png</code> · Bảng kịch bản <code>800 MiB</code> hỏng <code>0/1/3/5</code> chunk (<code>148.6–149.3% / 2 vòng → 47.7–49.9% / 1 vòng</code>, nhanh hơn <code>26–29%</code>) · 3 gạch nhận xét · Trade-off (tốn <code>+0.28s</code> dựng cây khi 0 chunk hỏng).</p>
+      </div>
+      <div class="slide-foot"><span>Cải tiến 3 · Chờ hoàn thiện sau khi duyệt mẫu CMP</span><span>Slide 11 / 13</span></div>
+    </section>
+
+    <!-- SLIDE 12: INTEGRATION & DEMO PLACEHOLDER -->
+    <section class="slide" data-title="Kiểm chứng Tích hợp & Kịch bản Demo" data-note="Trình bày bằng chứng 3 tính năng chạy cùng nhau không xung đột và 3 lệnh demo trực tiếp.">
+      <div class="slide-head">
+        <div>
+          <div class="kicker muted">Tích hợp &amp; Demo · INT-04 [Khung chờ]</div>
+          <h2>Kiểm thử Tích hợp Toàn hệ thống &amp; Kịch bản Demo CLI</h2>
+        </div>
+        <span class="env-pill draft">Khung mẫu — Chờ điền chi tiết <code>INT-04</code></span>
+      </div>
+      <div class="card placeholder" style="flex: 1;">
+        <h3 style="color: var(--navy); margin-bottom: 8px;">Khung Slide 12 — Ma trận <code>TestUpgrade*</code> &amp; 3 Lệnh Demo Trực tiếp</h3>
+        <p style="max-width: 740px; color: var(--muted);">Sẽ tóm tắt 4 test tích hợp (<code>New↔New</code>, <code>New↔Base</code>, sửa chunk hỏng khi đang bật <code>CMP+SCH</code>, <code>-race</code>) và 3 lệnh chạy demo live ngay trên terminal.</p>
+      </div>
+      <div class="slide-foot"><span>Chờ hoàn thiện cùng Cải tiến 2 &amp; 3</span><span>Slide 12 / 13</span></div>
+    </section>
+
+    <!-- SLIDE 13: CONCLUSION PLACEHOLDER -->
+    <section class="slide" data-title="Tổng kết & Q&A" data-note="Bảng tổng kết cuối: 3 pain-point → 3 cải tiến → kết quả → đánh đổi → hạn chế & hướng phát triển.">
+      <div class="slide-head">
+        <div>
+          <div class="kicker muted">Tổng kết Đồ án [Khung chờ]</div>
+          <h2>Tổng hợp Giá trị Đạt được, Hạn chế &amp; Hướng Phát triển</h2>
+        </div>
+        <span class="env-pill draft">Khung mẫu — Tổng kết &amp; Q&amp;A</span>
+      </div>
+      <div class="card placeholder" style="flex: 1;">
+        <h3 style="color: var(--navy); margin-bottom: 8px;">Khung Slide 13 — Bảng Tổng kết 3 Cải tiến &amp; Q&amp;A</h3>
+        <p style="max-width: 740px; color: var(--muted);">Bảng 3 dòng đối chiếu <em>Pain-point · Giải pháp · Kết quả nổi bật · Trade-off</em> cùng hạn chế phép đo và hướng mở rộng (<code>zstd</code>, RTT-aware work-stealing, lưu cache cây Merkle).</p>
+      </div>
+      <div class="slide-foot"><span>Croc_Team-2 · Cảm ơn thầy và hội đồng!</span><span>Slide 13 / 13</span></div>
+    </section>
+
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+</div>
+
+<div class="notes-drawer" id="notesDrawer">
+  <div class="notes-label">Ghi chú nói (phím N để ẩn/hiện)</div>
+  <div id="notesText"></div>
+</div>
+
+<div class="overview" id="overview">
+  <div class="overview-grid" id="overviewGrid"></div>
+</div>
+
+<div class="lightbox" id="lightbox">
+  <img id="lightboxImg" src="" alt="Zoomed Chart">
+</div>
+
+<script>
+(() => {
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  const stage = document.getElementById("stage");
+  const counter = document.getElementById("slideCounter");
+  const progressBar = document.getElementById("progressBar");
+  const notesDrawer = document.getElementById("notesDrawer");
+  const notesText = document.getElementById("notesText");
+  const overview = document.getElementById("overview");
+  const overviewGrid = document.getElementById("overviewGrid");
+  const lightbox = document.getElementById("lightbox");
+  const lightboxImg = document.getElementById("lightboxImg");
+  const btnNotes = document.getElementById("btnNotes");
+  const btnGrid = document.getElementById("btnGrid");
+
+  let idx = 0;
+
+  function scaleStage() {
+    const padW = 36, padH = 68;
+    const s = Math.min((window.innerWidth - padW) / 1280, (window.innerHeight - padH) / 720, 1.35);
+    stage.style.transform = `scale(${Math.max(0.35, s)})`;
+  }
+
+  function buildOverview() {
+    overviewGrid.innerHTML = "";
+    slides.forEach((sl, i) => {
+      const card = document.createElement("div");
+      card.className = "ov-item" + (i === idx ? " current" : "");
+      card.innerHTML = `<div class="ov-n">Slide ${String(i + 1).padStart(2, "0")}</div><div class="ov-t">${sl.dataset.title || ""}</div>`;
+      card.addEventListener("click", () => {
+        showSlide(i);
+        overview.classList.remove("open");
+        btnGrid.classList.remove("active");
+      });
+      overviewGrid.appendChild(card);
+    });
+  }
+
+  function showSlide(nextIdx) {
+    idx = (nextIdx + slides.length) % slides.length;
+    slides.forEach((s, i) => s.classList.toggle("active", i === idx));
+    counter.textContent = `${String(idx + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
+    progressBar.style.width = `${((idx + 1) / slides.length) * 100}%`;
+    notesText.textContent = slides[idx].dataset.note || "(Không có ghi chú cho slide này)";
+    if (overview.classList.contains("open")) buildOverview();
+  }
+
+  document.getElementById("btnPrev").addEventListener("click", () => showSlide(idx - 1));
+  document.getElementById("btnNext").addEventListener("click", () => showSlide(idx + 1));
+
+  btnNotes.addEventListener("click", () => {
+    notesDrawer.classList.toggle("open");
+    btnNotes.classList.toggle("active");
+  });
+
+  btnGrid.addEventListener("click", () => {
+    overview.classList.toggle("open");
+    btnGrid.classList.toggle("active");
+    if (overview.classList.contains("open")) buildOverview();
+  });
+
+  document.getElementById("btnFull").addEventListener("click", () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.();
+    } else {
+      document.exitFullscreen?.();
+    }
+  });
+
+  document.querySelectorAll(".chart-frame").forEach((frame) => {
+    frame.addEventListener("click", () => {
+      lightboxImg.src = frame.dataset.zoom || frame.querySelector("img")?.src || "";
+      lightbox.classList.add("open");
+    });
+  });
+
+  lightbox.addEventListener("click", () => lightbox.classList.remove("open"));
+
+  window.addEventListener("keydown", (e) => {
+    if (lightbox.classList.contains("open")) {
+      if (e.key === "Escape") lightbox.classList.remove("open");
+      return;
+    }
+    if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
+      e.preventDefault();
+      showSlide(idx + 1);
+    } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+      e.preventDefault();
+      showSlide(idx - 1);
+    } else if (e.key.toLowerCase() === "n") {
+      btnNotes.click();
+    } else if (e.key.toLowerCase() === "g") {
+      btnGrid.click();
+    } else if (e.key.toLowerCase() === "f") {
+      document.getElementById("btnFull").click();
+    } else if (e.key === "Escape") {
+      overview.classList.remove("open");
+      btnGrid.classList.remove("active");
+    }
+  });
+
+  window.addEventListener("resize", scaleStage);
+  scaleStage();
+  showSlide(0);
+})();
+</script>
+</body>
+</html>
