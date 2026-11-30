@@ -811,6 +811,39 @@
   .pkt-slow { animation: slowStuck 2.4s ease-in-out infinite; }
   .warn-pulse { animation: blinkWarn 1.3s ease-in-out infinite; }
 
+  /* SCH 4-lane TCP simulator & scoped panes */
+  .sch-lanes { display: flex; flex-direction: column; gap: 9px; }
+  .sch-lane { display: grid; grid-template-columns: 78px 1fr 94px; align-items: center; gap: 10px; font-size: 12.2px; font-weight: 800; }
+  .sch-bar-track { height: 18px; background: #e2e8f0; border: 1.5px solid var(--border); border-radius: 999px; overflow: hidden; display: flex; }
+  .sch-bar-fill { height: 100%; transition: width 0.35s ease, background 0.35s ease; }
+  .sch-bar-steal { height: 100%; background: var(--sun); border-left: 1.5px dashed #12331b; transition: width 0.35s ease; }
+  .sch-tag { font-size: 11px; font-weight: 800; padding: 3px 7px; border-radius: 6px; text-align: center; border: 1.5px solid var(--border); }
+  .sch-tag.ok { background: #ecfccb; color: var(--croc-deep); }
+  .sch-tag.slow { background: #ffedd5; color: #c2410c; }
+  .sch-tag.steal { background: #fef08a; color: #854d0e; }
+  .sch-tag.idle { background: #e2e8f0; color: #475569; }
+  .sch-pane { display: none; gap: 12px; min-height: 0; }
+  .sch-pane.active { display: flex; }
+
+  /* MRK Merkle Tree simulator, scoped panes & INT CLI terminal */
+  .mrk-pane { display: none; gap: 12px; min-height: 0; }
+  .mrk-pane.active { display: flex; }
+  .mrk-tree { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 4px; }
+  .mrk-lvl { display: flex; gap: 10px; justify-content: center; width: 100%; }
+  .mrk-node {
+    padding: 5px 10px; border-radius: 8px; border: 2px solid var(--border);
+    background: #fff; font-size: 11.8px; font-weight: 800; text-align: center;
+    transition: all 0.25s ease; min-width: 82px;
+  }
+  .mrk-node.ok { background: #ecfccb; border-color: var(--croc-dark); color: var(--croc-deep); }
+  .mrk-node.bad { background: #ffedd5; border-color: var(--coral); color: #9a3412; box-shadow: 2px 2px 0 var(--coral); }
+  .mrk-node.dim { background: #f1f5f9; border-color: #94a3b8; color: #475569; }
+  .cli-term {
+    background: #0d1f16; color: #e2fbe8; border: 2px solid var(--border);
+    border-radius: 10px; padding: 12px 14px; font-family: "Consolas", monospace;
+    font-size: 12px; line-height: 1.5; white-space: pre-wrap; flex: 1;
+  }
+
   @media print {
     body { background: #fff; height: auto; overflow: visible; }
     .topbar, .notes-drawer, .overview, .lightbox { display: none !important; }
@@ -1400,119 +1433,612 @@
       <div class="slide-foot"><span>Chuẩn mẫu hoàn chỉnh cho Cải tiến 1 — Cải tiến 2 &amp; 3 sẽ áp dụng cùng phong cách này</span><span>Slide 7 / 13</span></div>
     </section>
 
-    <!-- ==================== SLIDES 8-13: STRUCTURED TEMPLATES FOR SCH / MRK / INT ==================== -->
-    <section class="slide" data-title="SCH (1/2) — Giải pháp [Khung chờ]" data-note="Khung Slide 8 cho Cải tiến 2 (Lê Bá Sơn): sẽ xây mô phỏng trực quan 4 làn TCP Work-Stealing tương tự Slide 4.">
+    <!-- ==================== SLIDE 8: SCH SOLUTION & 4-LANE TCP SIMULATOR ==================== -->
+    <section class="slide" data-title="SCH (1/3) — Giải pháp & Mô phỏng Work-Stealing" data-note="Cho người xem bấm trực tiếp 3 nút kịch bản bên phải để thấy sự khác biệt giữa Static (cả 3 luồng nhanh phải đứng chờ Worker 0 chốt đuôi), Dynamic Work-Stealing ở 32 KiB/s (cướp chunk xong sớm), và LAN nhanh 512 KiB/s.">
       <div class="slide-head">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Cải tiến 2 · SCH (Lê Bá Sơn) — Khung mẫu</div>
-            <h2>Lập lịch Chunk Động &amp; Work-Stealing đa luồng TCP</h2>
+            <div class="kicker">Cải tiến 2 · SCH (Lê Bá Sơn)</div>
+            <h2>Lập lịch Động &amp; Work-Stealing đa luồng TCP — Chỗ sửa &amp; Cơ chế</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — Học theo mẫu Slide 4</span>
+        <span class="pill"><code>--sched dynamic | static</code> · EWMA + Steal</span>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">⚡</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 8 — Mô phỏng 4 Luồng TCP &amp; Vị trí sửa đổi <code>SCH</code></h3>
-        <p style="max-width: 680px; color: var(--muted); font-size: 14.5px;">Sẽ triển khai mô phỏng tương tác <code>Static vs Dynamic Work-Stealing</code> + bản đồ code (<code>stream_metrics.go</code>, <code>chunk_scheduler.go</code>, idempotent bitmap ở <code>croc.go</code>).</p>
+
+      <div class="cmp-sol-grid">
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="box sun">
+            <div class="box-title">🎯 Tại sao quan trọng trong thực tế?</div>
+            <p style="font-size: 13.8px; line-height: 1.45; font-weight: 600;">Qua Wi-Fi, 4G/5G hay Relay đa luồng, chỉ cần <strong>1 trong 4 kết nối TCP bị nghẽn</strong> là 3 luồng còn lại phải chờ chốt đuôi — triệt tiêu <em>tail latency</em> giúp giảm mạnh thời gian chờ cả phiên.</p>
+          </div>
+
+          <div class="box" style="flex: 1;">
+            <div class="box-title">🔧 Thêm mới &amp; Sửa đổi ở đâu?</div>
+            <div class="file-chips">
+              <span class="f-chip add">+ stream_metrics.go</span>
+              <span class="f-chip add">+ chunk_scheduler.go</span>
+              <span class="f-chip mod">✎ chunk_queue.go</span>
+              <span class="f-chip mod">✎ croc.go (sendData/receiveData)</span>
+            </div>
+            <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.1px; font-weight: 600; margin-top: 4px;">
+              <li><strong>Đo luồng EWMA:</strong> <code>StreamTracker</code> phân tầng <code>Fast / Normal / Slow</code> theo tốc độ thực từng socket TCP.</li>
+              <li><strong>Cướp việc (Work-Steal):</strong> Luồng <code>Fast</code> cướp chunk giữ quá ngưỡng (<code>Steal</code>); mở <code>ReenqueueRanges</code> cho <code>MRK</code>.</li>
+              <li><strong>Idempotent Receive:</strong> Bitmap phía nhận lọc trùng an toàn nếu bản sao steal đến sau.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="box tint">
+          <div class="box-title">⚡ Mô phỏng Trực tiếp 4 Luồng TCP (Bóp Worker 0)</div>
+          <div class="sim-tabs">
+            <button class="sim-btn sch-sim-btn active" data-sch-sim="static32">🐢 Static · 32 KiB/s</button>
+            <button class="sim-btn sch-sim-btn" data-sch-sim="dyn32">⚡ Dynamic Steal · 32 KiB/s</button>
+            <button class="sim-btn sch-sim-btn" data-sch-sim="lan512">🚀 LAN 512 KiB/s (Ít lệch)</button>
+          </div>
+
+          <div class="sim-stage">
+            <div class="sch-lanes">
+              <div class="sch-lane">
+                <span>Worker 0</span>
+                <div class="sch-bar-track"><div class="sch-bar-fill" id="schBar0" style="width: 14%; background: var(--coral);"></div></div>
+                <span class="sch-tag slow" id="schTag0">Nghẽn 32K</span>
+              </div>
+              <div class="sch-lane">
+                <span>Worker 1</span>
+                <div class="sch-bar-track"><div class="sch-bar-fill" id="schBar1" style="width: 78%; background: var(--croc);"></div><div class="sch-bar-steal" id="schSteal1" style="width: 0%;"></div></div>
+                <span class="sch-tag idle" id="schTag1">Chờ đuôi W0</span>
+              </div>
+              <div class="sch-lane">
+                <span>Worker 2</span>
+                <div class="sch-bar-track"><div class="sch-bar-fill" id="schBar2" style="width: 78%; background: var(--croc);"></div><div class="sch-bar-steal" id="schSteal2" style="width: 0%;"></div></div>
+                <span class="sch-tag idle" id="schTag2">Chờ đuôi W0</span>
+              </div>
+              <div class="sch-lane">
+                <span>Worker 3</span>
+                <div class="sch-bar-track"><div class="sch-bar-fill" id="schBar3" style="width: 78%; background: var(--sky);"></div><div class="sch-bar-steal" id="schSteal3" style="width: 0%;"></div></div>
+                <span class="sch-tag idle" id="schTag3">Chờ đuôi W0</span>
+              </div>
+            </div>
+
+            <div class="sim-gates" style="margin-top: 2px;">
+              <div class="gate active-skip" id="schG1">
+                <div class="g-k">Phân loại W0</div>
+                <div class="g-v" id="schG1v">Không đo</div>
+                <div class="g-d" id="schG1d">Phát mù 25% số chunk</div>
+              </div>
+              <div class="gate" id="schG2">
+                <div class="g-k">Work-Stealing</div>
+                <div class="g-v" id="schG2v">Tắt (Static)</div>
+                <div class="g-d" id="schG2d">W1–W3 xong sớm đứng chờ</div>
+              </div>
+              <div class="gate active-skip" id="schG3">
+                <div class="g-k">Kết quả 800 MiB</div>
+                <div class="g-v" id="schG3v">1.184s</div>
+                <div class="g-d" id="schG3d">675.8 MiB/s (kẹt đuôi)</div>
+              </div>
+            </div>
+
+            <div class="sim-output">
+              <span id="schSimOutLeft">Static 100M/800M: 1.103s / 1.184s (kẹt chờ W0)</span>
+              <span id="schSimOutRight" style="color: var(--sun);">→ Tắc ở mảnh cuối!</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="slide-foot"><span>Cải tiến 2 · Sẽ hoàn thiện đồng bộ sau khi duyệt phong cách mới</span><span>Slide 8 / 13</span></div>
+
+      <div class="slide-foot"><span>Cải tiến 2 · Bấm 3 nút kịch bản để quan sát cơ chế cứu nghẽn đuôi và giới hạn khi mạng đều</span><span>Slide 8 / 14</span></div>
     </section>
 
-    <section class="slide" data-title="SCH (2/2) — Kết quả & Trade-off [Khung chờ]" data-note="Khung Slide 9 cho Sơn: biểu đồ sch.png, streams-32k.png, streams-512k.png (-32.47% ở 32 KiB/s) + 3 nhận xét + Trade-off.">
-      <div class="slide-head">
+    <!-- ==================== SLIDE 9: SCH RESULTS & STREAMS SWITCHER ==================== -->
+    <section class="slide" data-title="SCH (2/3) — Scaling 1 → 1,000 MiB & 3 Nhận xét" data-note="Nhấn mạnh biểu đồ bên trái và chuyển tab sang Per-Stream Behavior để thấy bằng chứng Worker 1-3 cướp việc kết thúc ở 0.38s thay vì treo chờ Worker 0 đến 0.80s.">
+      <div class="slide-head" style="margin-bottom: 10px; padding-bottom: 8px;">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Cải tiến 2 · SCH (Lê Bá Sơn) — Kết quả &amp; Trade-off</div>
-            <h2>Hiệu quả Work-Stealing khi 1 Luồng TCP bị Bóp băng thông</h2>
+            <div class="kicker sky">Cải tiến 2 · SCH — Kết quả Thực nghiệm (n = 20)</div>
+            <h2>Scaling <code>1 → 1,000 MiB</code> &amp; Hành vi từng Luồng TCP</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — Học theo mẫu Slide 6 &amp; 7</span>
+        <div class="view-bar" style="margin: 0;">
+          <button class="toggle-btn active" data-sch-view="scaling">📈 Time &amp; Throughput</button>
+          <button class="toggle-btn sky" data-sch-view="streams">🔀 Streams 32k &amp; 512k</button>
+          <button class="toggle-btn" data-sch-view="time">⏱ Phóng to Time</button>
+        </div>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">📊</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 9 — Biểu đồ <code>sch.png</code> &amp; <code>streams-32k/512k.png</code></h3>
-        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Chèn view switcher cho đồ thị từng worker · KPI nổi bật <strong><code>-32.47%</code> thời gian ở 32 KiB/s</strong> · 3 gạch nhận xét &amp; Trade-off gửi trùng chunk steal.</p>
+
+      <div class="sch-pane active" id="sch-view-scaling" style="flex: 0 0 265px;">
+        <div class="chart-card" style="flex: 1;" data-zoom="./son/assets/sch06/sch_time_scaling.png">
+          <img src="./son/assets/sch06/sch_time_scaling.png" alt="SCH Transfer Time Scaling">
+        </div>
+        <div class="chart-card" style="flex: 1;" data-zoom="./son/assets/sch06/sch_throughput_scaling.png">
+          <img src="./son/assets/sch06/sch_throughput_scaling.png" alt="SCH Throughput Scaling">
+        </div>
       </div>
-      <div class="slide-foot"><span>Cải tiến 2 · Chờ ghép biểu đồ SCH-06</span><span>Slide 9 / 13</span></div>
+
+      <div class="sch-pane" id="sch-view-streams" style="flex: 0 0 265px;">
+        <div class="chart-card" style="flex: 1;" data-zoom="./son/assets/sch06/sch_streams_32k.png">
+          <img src="./son/assets/sch06/sch_streams_32k.png" alt="Per-Stream 32k">
+        </div>
+        <div class="chart-card" style="flex: 1;" data-zoom="./son/assets/sch06/sch_streams_512k.png">
+          <img src="./son/assets/sch06/sch_streams_512k.png" alt="Per-Stream 512k">
+        </div>
+      </div>
+
+      <div class="sch-pane" id="sch-view-time" style="flex: 0 0 265px;">
+        <div class="chart-card" style="flex: 1;" data-zoom="./son/assets/sch06/sch_time_scaling.png">
+          <img src="./son/assets/sch06/sch_time_scaling.png" alt="SCH Transfer Time Scaling Large">
+        </div>
+      </div>
+
+      <table class="mini-tbl" style="margin-top: 10px;">
+        <thead>
+          <tr>
+            <th>Mức bóp W0</th>
+            <th>Kích thước</th>
+            <th><code>croc-base</code> (không bóp)</th>
+            <th><code>--sched static</code></th>
+            <th><code>--sched dynamic</code></th>
+            <th>Chênh lệch (<code>dyn</code> vs <code>static</code>)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>32 KiB/s</strong></td>
+            <td><code>100 MiB</code></td>
+            <td><code>0.155s</code> (<code>645.8 MiB/s</code>)</td>
+            <td><code>1.103s</code> (<code>90.7 MiB/s</code>)</td>
+            <td><strong><code>0.167s</code></strong> (<code>603.1 MiB/s</code>)</td>
+            <td><strong style="color: var(--croc-dark);">-84.9% thời gian · 6.7× TP</strong></td>
+          </tr>
+          <tr>
+            <td><strong>32 KiB/s</strong></td>
+            <td><code>800 MiB</code></td>
+            <td><code>0.574s</code> (<code>1,394.5 MiB/s</code>)</td>
+            <td><code>1.184s</code> (<code>675.8 MiB/s</code>)</td>
+            <td><strong><code>0.677s</code></strong> (<code>1,185.4 MiB/s</code>)</td>
+            <td><strong style="color: var(--croc-dark);">-42.8% thời gian · 1.75× TP</strong></td>
+          </tr>
+          <tr>
+            <td><strong>32 KiB/s</strong></td>
+            <td><code>1,000 MiB</code></td>
+            <td><code>1.153s</code> (<code>882.7 MiB/s</code>)</td>
+            <td><code>1.436s</code> (<code>726.7 MiB/s</code>)</td>
+            <td><code>1.407s</code> (<code>723.0 MiB/s</code>)</td>
+            <td><code>+2.0%</code> (VM chạm page-cache)</td>
+          </tr>
+          <tr>
+            <td><strong>512 KiB/s</strong></td>
+            <td><code>800 → 1,000M</code></td>
+            <td><code>0.605s → 1.255s</code></td>
+            <td><code>0.615s → 1.287s</code></td>
+            <td><code>0.702s → 1.544s</code></td>
+            <td><strong style="color: var(--coral);">-14.1% → -20.0% chậm hơn</strong></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="insight-3">
+        <div class="ins-card">
+          <strong>1. Xu hướng đồ thị nhất quán</strong>
+          Tại <code>32 KiB/s</code>, <code>dynamic</code> bám sát mốc trần <code>croc-base</code>; timeline <code>32k</code> chứng minh <code>W1–W3</code> cướp chunk xong ở <code>0.38s</code> (<code>static</code> treo tới <code>0.80s</code>).
+        </div>
+        <div class="ins-card">
+          <strong>2. Thắng rõ ở <code>32 KiB/s</code> (<code>1→800M</code>)</strong>
+          Rút ngắn <strong><code>42.8% → 90.8%</code></strong> thời gian truyền, đạt <code>1,185 MiB/s</code> ở <code>800M</code> nhờ hạ tải W0 + work-stealing kịp thời.
+        </div>
+        <div class="ins-card">
+          <strong>3. Vì sao 2 vùng còn lại giảm/đảo</strong>
+          <code>1000M (32k)</code> VM cạn page-cache đẩy nền <code>base</code> lên; còn <code>512k ≥ 500M</code> ít kẹt đuôi nên lộ chi phí mutex (<code>-11.4% → -20%</code>).
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Ubuntu loopback 4 luồng TCP (--debug-throttle-worker) · Click biểu đồ để phóng to</span><span>Slide 9 / 14</span></div>
     </section>
 
-    <section class="slide" data-title="MRK (1/2) — Giải pháp [Khung chờ]" data-note="Khung Slide 10 cho Cải tiến 3 (Lương Hiển Long): mô phỏng tương tác cây Merkle 32 KiB phát hiện đúng 3 lá hỏng.">
+    <!-- ==================== SLIDE 10: SCH TRADE-OFF & CONCLUSION ==================== -->
+    <section class="slide" data-title="SCH (3/3) — Trade-off & Kết luận" data-note="Trình bày trung thực cả hai chiều: đáng giá rõ rệt ở nghẽn lệch nặng 32 KiB/s (ROI 4.4x ở 800M), nhưng không nên dùng trên mạng LAN gigabyte đồng đều nên nhóm giữ flag --sched static.">
       <div class="slide-head">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Cải tiến 3 · MRK (Lương Hiển Long) — Khung mẫu</div>
-            <h2>Cây Merkle <code>SHA-256</code> &amp; Truyền lại Chọn lọc Chunk hỏng</h2>
+            <div class="kicker coral">Cải tiến 2 · SCH — Đánh đổi &amp; Kết luận</div>
+            <h2>Trade-off: Chi phí Điều phối &amp; CPU Sender vs Xóa Tail Latency</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — Học theo mẫu Slide 4</span>
+        <span class="pill sun">⚖️ ROI <code>4.4×</code> tại <code>800M 32k</code> · Giữ <code>--sched static</code> cho LAN đều</span>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">🌳</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 10 — Mô phỏng Cây Merkle <code>32 KiB</code> &amp; Sửa Chọn lọc</h3>
-        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Sẽ có nút bấm giả lập làm hỏng chunk trên cây Merkle để thấy nhánh hash đổi màu và gọi <code>TypeChunkRepairRequest → SCH.ReenqueueRanges</code>.</p>
+
+      <div class="chart-card" style="flex: 0 0 375px;" data-zoom="./son/assets/sch06/sch_tradeoff.png">
+        <img src="./son/assets/sch06/sch_tradeoff.png" alt="SCH Trade-off Analysis">
       </div>
-      <div class="slide-foot"><span>Cải tiến 3 · Sẽ hoàn thiện đồng bộ sau khi duyệt phong cách mới</span><span>Slide 10 / 13</span></div>
+
+      <div class="grid-2" style="margin-top: 12px;">
+        <div class="box sun" style="padding: 12px 16px; gap: 6px;">
+          <div class="box-title">⚖️ Trade-off ngắn gọn (2 chiều trung thực)</div>
+          <div style="font-size: 13.2px; font-weight: 600; line-height: 1.42;">
+            • <strong>Chi phí đánh đổi:</strong> Tại <code>800M 32k</code>, Sender CPU tăng <strong><code>+0.12s</code></strong> (<code>0.59s → 0.71s</code>); ở <code>512k (≥500M)</code> ít nghẽn đuôi nên mutex/EWMA làm chậm <strong><code>11.4%–20.0%</code></strong>.<br>
+            • <strong>Có xứng đáng không:</strong> <strong>Xứng đáng đúng bài toán nghẽn đa luồng</strong> (<code>+0.12s</code> CPU cứu <strong><code>0.51s</code></strong> wall time = <strong>ROI <code>4.4×</code></strong>, dải <code>10–200M</code> đạt <code>&gt;20×</code>); trên LAN đều <code>&gt;1 GiB/s</code> dùng <code>--sched static</code>.
+          </div>
+        </div>
+
+        <div class="box tint" style="padding: 12px 16px; gap: 6px;">
+          <div class="box-title">✅ Kết luận Cải tiến 2 (<code>SCH</code>)</div>
+          <div style="font-size: 13.5px; font-weight: 600; line-height: 1.45;">
+            Lập lịch động EWMA kết hợp work-stealing triệt tiêu nghẽn đuôi đa luồng TCP: rút ngắn <strong><code>42.8% → 90.8%</code></strong> thời gian truyền (<code>1 → 800 MiB</code> ở <code>32 KiB/s</code>), mở API <code>ReenqueueRanges</code> cho <code>MRK</code> và giữ nguyên <code>--sched static</code> tương thích ngược <code>croc-base</code>.
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Dữ liệu thực đo 960 lượt (20/20 tại 48 tổ hợp) · Run 46471110519</span><span>Slide 10 / 14</span></div>
     </section>
 
-    <section class="slide" data-title="MRK (2/2) — Kết quả & Trade-off [Khung chờ]" data-note="Khung Slide 11 cho Long: biểu đồ mrk.png (149% / 2 vòng -> 48-50% / 1 vòng, tiết kiệm ~800 MiB) + Trade-off +0.28s khi 0 chunk hỏng.">
+    <!-- ==================== SLIDE 11: MRK SOLUTION & MERKLE TREE SIMULATOR ==================== -->
+    <section class="slide" data-title="MRK (1/3) — Giải pháp & Cây Merkle SHA-256" data-note="Giải thích sự khác biệt giữa quét toàn byte 0x00 của croc-base (mù hoàn toàn với chunk lật 1 bit) và cây Merkle SHA-256 RFC 6962 kiểm chứng từng lá 32 KiB.">
       <div class="slide-head">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Cải tiến 3 · MRK (Lương Hiển Long) — Kết quả &amp; Trade-off</div>
-            <h2>Tiết kiệm ~800 MiB Lưu lượng Truyền lại khi Hỏng Chunk</h2>
+            <div class="kicker">Cải tiến 3 · MRK (Lương Hiển Long)</div>
+            <h2>Cây Merkle <code>SHA-256</code> &amp; Truyền lại Chọn lọc từng Chunk hỏng</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — Học theo mẫu Slide 6 &amp; 7</span>
+        <span class="pill"><code>--merkle-resume</code> · RFC 6962 · Tối đa <code>3</code> vòng sửa</span>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">🛡️</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 11 — Biểu đồ <code>mrk.png</code> &amp; Phân tích Trade-off</h3>
-        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">So sánh <code>148.6–149.3% (2 vòng) → 47.7–49.9% (1 vòng)</code> · Nhanh hơn <strong>26–29%</strong> · Trade-off chi phí băm <code>+0.28s</code> khi 0 chunk hỏng.</p>
+
+      <div class="cmp-sol-grid">
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="box sun">
+            <div class="box-title">🎯 Tại sao quan trọng trong thực tế?</div>
+            <p style="font-size: 13.8px; line-height: 1.45; font-weight: 600;">Khi truyền file gigabyte (VM image, backup, dataset) bị ngắt giữa chừng và lật dù chỉ <strong>1 bit</strong> trên đĩa, <code>croc-base</code> chỉ trượt hash cuối và <strong>gửi lại cả 100% file</strong>; sửa chọn lọc tiết kiệm hàng chục phút WAN.</p>
+          </div>
+
+          <div class="box" style="flex: 1;">
+            <div class="box-title">🔧 Thêm mới &amp; Sửa đổi ở đâu?</div>
+            <div class="file-chips">
+              <span class="f-chip add">+ merkle/merkle.go</span>
+              <span class="f-chip add">+ merkle/resume.go</span>
+              <span class="f-chip add">+ croc/merkle_resume.go</span>
+              <span class="f-chip mod">✎ croc.go</span>
+            </div>
+            <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.1px; font-weight: 600; margin-top: 4px;">
+              <li><strong>Cây Merkle RFC 6962:</strong> Lá <code>32 KiB</code> (<code>0x00 ∥ leaf</code>, <code>0x01 ∥ L ∥ R</code>), chia lô <code>4,096</code> lá/bản tin <code>TypeMerkleManifest</code>.</li>
+              <li><strong>Quét song song lúc Resume:</strong> <code>ScanResumeFile</code> tìm đủ <code>missing ∪ corrupt</code> ngay đầu lượt.</li>
+              <li><strong>Sửa chọn lọc trực tuyến:</strong> <code>TypeChunkRepairRequest → SCH.ReenqueueRanges</code> (+ <code>unmarkReceivedChunkRanges</code>).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="box tint">
+          <div class="box-title">🌳 Mô phỏng Cây Merkle <code>32 KiB</code> (File <code>1,000 MiB</code> cắt 50%)</div>
+          <div class="sim-tabs">
+            <button class="sim-btn mrk-sim-btn active" data-mrk-sim="corrupt3">🛡️ MRK · 3 Chunk hỏng</button>
+            <button class="sim-btn mrk-sim-btn" data-mrk-sim="base3">🐢 croc-base · 3 Chunk hỏng</button>
+            <button class="sim-btn mrk-sim-btn" data-mrk-sim="clean0">🌿 MRK · File sạch (0 lỗi)</button>
+          </div>
+
+          <div class="sim-stage">
+            <div class="mrk-tree">
+              <div class="mrk-lvl">
+                <div class="mrk-node ok" id="mrkRoot">MerkleRoot ✓ Khớp chữ ký SHA-256</div>
+              </div>
+              <div class="mrk-lvl">
+                <div class="mrk-node ok" id="mrkN0">Node(0..1): Khớp</div>
+                <div class="mrk-node bad" id="mrkN1">Node(2..3): Sai nhánh!</div>
+              </div>
+              <div class="mrk-lvl">
+                <div class="mrk-node ok" id="mrkL0">C0 · OK</div>
+                <div class="mrk-node ok" id="mrkL1">C1 · OK</div>
+                <div class="mrk-node bad" id="mrkL2">C2 · Lật 1 bit!</div>
+                <div class="mrk-node dim" id="mrkL3">C3 · Thiếu 0x00</div>
+              </div>
+            </div>
+
+            <div class="sim-gates">
+              <div class="gate active-go" id="mrkG1">
+                <div class="g-k">Quét lúc Resume</div>
+                <div class="g-v" id="mrkG1v">missing + 3 hỏng</div>
+                <div class="g-d" id="mrkG1d">Bắt đủ cả 3 chunk lật bit</div>
+              </div>
+              <div class="gate active-sky" id="mrkG2">
+                <div class="g-k">Số vòng xin</div>
+                <div class="g-v" id="mrkG2v">1 vòng duy nhất</div>
+                <div class="g-d" id="mrkG2d">Gộp vào TypeRecipientReady</div>
+              </div>
+              <div class="gate active-go" id="mrkG3">
+                <div class="g-k">Wire gửi lại (1000M)</div>
+                <div class="g-v" id="mrkG3v">501.7 MiB (50.2%)</div>
+                <div class="g-d" id="mrkG3d">Cứu +998.9 MiB, nhanh +19%</div>
+              </div>
+            </div>
+
+            <div class="sim-output">
+              <span id="mrkSimOutLeft">ScanResumeFile → xin đúng 50% + 3×32 KiB lỗi (1 vòng)</span>
+              <span id="mrkSimOutRight" style="color: var(--sun);">→ Tiết kiệm ~999 MiB!</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="slide-foot"><span>Cải tiến 3 · Chờ ghép biểu đồ MRK-06</span><span>Slide 11 / 13</span></div>
+
+      <div class="slide-foot"><span>Cải tiến 3 · Bấm 3 kịch bản để so sánh hành vi giữa croc-base và --merkle-resume</span><span>Slide 11 / 15</span></div>
     </section>
 
-    <section class="slide" data-title="Kiểm chứng Tích hợp & Demo CLI" data-note="Khung Slide 12 cho Đức (INT-04): 4 integration tests và 3 lệnh chạy demo trực tiếp.">
-      <div class="slide-head">
+    <!-- ==================== SLIDE 12: MRK RESULTS & SWITCHER ==================== -->
+    <section class="slide" data-title="MRK (2/3) — Scaling 10 → 1,000 MiB & 3 Nhận xét" data-note="Toàn bộ 4 biểu đồ MRK đều dùng line graph đồng bộ với Cải tiến 1 & 2. Có thể chuyển tab sang Sweep 800M để thấy dù hỏng 1, 3 hay 5 chunk, MRK luôn giữ 50% trong 1 vòng.">
+      <div class="slide-head" style="margin-bottom: 10px; padding-bottom: 8px;">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Tích hợp &amp; Demo · INT (Lê Thành Đức)</div>
-            <h2>Kiểm chứng Toàn hệ thống &amp; 3 Kịch bản Demo Trực tiếp</h2>
+            <div class="kicker sky">Cải tiến 3 · MRK — Kết quả Thực nghiệm (n = 20)</div>
+            <h2>Scaling <code>10 → 1,000 MiB</code> &amp; Quét <code>0–5</code> Chunk hỏng</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — INT-04 &amp; Live Demo</span>
+        <div class="view-bar" style="margin: 0;">
+          <button class="toggle-btn active" data-mrk-view="scaling">📈 Wire % &amp; Time Scaling</button>
+          <button class="toggle-btn sky" data-mrk-view="sweep">🧪 Sweep 800M {0,1,3,5}</button>
+          <button class="toggle-btn" data-mrk-view="wire">📉 Phóng to Wire %</button>
+        </div>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">🧪</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 12 — Ma trận <code>TestUpgrade*</code> (<code>New↔Base</code>, <code>-race</code>) &amp; Terminal Demo</h3>
-        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Tóm tắt 4 test tích hợp xanh 100% và 3 câu lệnh copy-paste chạy demo trực tiếp cho <code>CMP</code>, <code>SCH</code>, <code>MRK</code>.</p>
+
+      <div class="mrk-pane active" id="mrk-view-scaling" style="flex: 0 0 265px;">
+        <div class="chart-card" style="flex: 1;" data-zoom="./long/assets/mrk_resend_scaling.png">
+          <img src="./long/assets/mrk_resend_scaling.png" alt="MRK Wire Resent Scaling">
+        </div>
+        <div class="chart-card" style="flex: 1;" data-zoom="./long/assets/mrk_time_scaling.png">
+          <img src="./long/assets/mrk_time_scaling.png" alt="MRK Resume Time Scaling">
+        </div>
       </div>
-      <div class="slide-foot"><span>Croc_Team-2 · Kiểm thử tích hợp</span><span>Slide 12 / 13</span></div>
+
+      <div class="mrk-pane" id="mrk-view-sweep" style="flex: 0 0 265px;">
+        <div class="chart-card" style="flex: 1;" data-zoom="./long/assets/mrk_corrupt_sweep_800m.png">
+          <img src="./long/assets/mrk_corrupt_sweep_800m.png" alt="MRK Corrupt Sweep 800M">
+        </div>
+      </div>
+
+      <div class="mrk-pane" id="mrk-view-wire" style="flex: 0 0 265px;">
+        <div class="chart-card" style="flex: 1;" data-zoom="./long/assets/mrk_resend_scaling.png">
+          <img src="./long/assets/mrk_resend_scaling.png" alt="MRK Wire Resent Scaling Large">
+        </div>
+      </div>
+
+      <table class="mini-tbl" style="margin-top: 10px;">
+        <thead>
+          <tr>
+            <th>Chunk hỏng</th>
+            <th>Size</th>
+            <th>Vòng (<code>base → upg</code>)</th>
+            <th>Wire gửi lại (<code>base → upg</code>)</th>
+            <th>Thời gian (<code>base → upg</code>)</th>
+            <th>Kết quả nổi bật</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>0 (Sạch)</strong></td>
+            <td><code>800 → 1,000M</code></td>
+            <td><code>1 → 1</code></td>
+            <td><code>399–499 → 401–502 MiB</code></td>
+            <td><code>1.24–1.14s → 1.61–1.57s</code></td>
+            <td>Chi phí bảo hiểm: <code>+0.37–0.43s</code> (<code>+0.25%</code> wire)</td>
+          </tr>
+          <tr>
+            <td><strong>3 chunks</strong></td>
+            <td><code>100 MiB</code></td>
+            <td><strong><code>2 → 1</code></strong></td>
+            <td><code>149.5 → 49.8 MiB</code></td>
+            <td><code>0.440s → 0.389s</code></td>
+            <td><strong style="color: var(--croc-dark);">+99.8 MiB tiết kiệm · +11.6%</strong></td>
+          </tr>
+          <tr>
+            <td><strong>1 / 3 / 5</strong></td>
+            <td><code>800 MiB</code></td>
+            <td><strong><code>2 → 1</code></strong></td>
+            <td><code>~1,200 → 401 MiB</code> (<code>50.1%</code>)</td>
+            <td><code>1.62–2.24s → 1.32–1.60s</code></td>
+            <td><strong style="color: var(--croc-dark);">+799 MiB · +18.1% → +28.7%</strong></td>
+          </tr>
+          <tr>
+            <td><strong>3 chunks</strong></td>
+            <td><code>1,000 MiB</code></td>
+            <td><strong><code>2 → 1</code></strong></td>
+            <td><code>1,500.6 → 501.7 MiB</code></td>
+            <td><code>1.941s → 1.572s</code></td>
+            <td><strong style="color: var(--croc-dark);">+998.9 MiB (~1 GiB) · +19.0%</strong></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="insight-3">
+        <div class="ins-card">
+          <strong>1. Hai quy luật tách biệt</strong>
+          Khi hỏng <code>{1,3,5}</code> chunk, <code>MRK</code> giữ <code>~50% (1 vòng)</code> trên cả <code>10→1,000M</code>, còn <code>base</code> nhảy lên <code>~150% (2 vòng)</code>.
+        </div>
+        <div class="ins-card">
+          <strong>2. Thắng đậm ở <code>500→1,000M</code></strong>
+          Tiết kiệm <strong><code>+499.3 → +998.9 MiB</code></strong> và rút ngắn <strong><code>18.1%–28.7%</code></strong> thời gian ngay trên loopback (<code>800M 3c</code>: <code>2.24s→1.60s</code>).
+        </div>
+        <div class="ins-card">
+          <strong>3. Khoảng <code>0c</code> lộ chi phí SHA-256</strong>
+          File sạch tải <code>~50%</code> như nhau nhưng <code>MRK</code> phải băm lá nên chậm thêm <code>+5.8%</code> (<code>100M</code>) → <code>+37.3%</code> (<code>1000M</code>).
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Ubuntu loopback 640/640 lượt (20/20 tại 32 nhóm, --sched static) · Click đồ thị phóng to</span><span>Slide 12 / 15</span></div>
     </section>
 
-    <section class="slide" data-title="Tổng kết 3 Cải tiến & Q&A" data-note="Slide kết: 1 bảng tổng kết siêu gọn + Hạn chế & Hướng phát triển + Cảm ơn.">
+    <!-- ==================== SLIDE 13: MRK TRADE-OFF & CONCLUSION ==================== -->
+    <section class="slide" data-title="MRK (3/3) — Trade-off & Kết luận" data-note="Nhấn mạnh tỉ suất wire ROI ~396× ở 1,000 MiB (+2.52 MiB bảo hiểm cứu 998.9 MiB) và cờ --merkle-resume cho phép bật linh hoạt với tệp lớn.">
       <div class="slide-head">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Tổng kết Đồ án · Croc_Team-2</div>
-            <h2>Tổng hợp Hiệu quả, Hạn chế &amp; Hướng Phát triển</h2>
+            <div class="kicker coral">Cải tiến 3 · MRK — Đánh đổi &amp; Kết luận</div>
+            <h2>Trade-off: Chi phí Băm khi sạch vs Cứu ~1 GiB Truyền lại</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — Tổng kết &amp; Q&amp;A</span>
+        <span class="pill sun">⚖️ Wire ROI <code>~396×</code> (<code>1,000M</code>) · Opt-in <code>--merkle-resume</code></span>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">🐊</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 13 — Bảng 3 Cải tiến · Hạn chế · Q&amp;A</h3>
-        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Sẽ chốt 1 bảng đối chiếu 3 cải tiến (<em>Thắng ở đâu · Bao nhiêu · Trade-off</em>) + hướng mở rộng (<code>zstd</code>, RTT-aware work-steal, cache cây Merkle).</p>
+
+      <div class="chart-card" style="flex: 0 0 375px;" data-zoom="./long/assets/mrk_tradeoff.png">
+        <img src="./long/assets/mrk_tradeoff.png" alt="MRK Trade-off Line Graph">
       </div>
-      <div class="slide-foot"><span>Cảm ơn thầy và hội đồng đã lắng nghe!</span><span>Slide 13 / 13</span></div>
+
+      <div class="grid-2" style="margin-top: 12px;">
+        <div class="box sun" style="padding: 12px 16px; gap: 6px;">
+          <div class="box-title">⚖️ Trade-off ngắn gọn</div>
+          <div style="font-size: 13.2px; font-weight: 600; line-height: 1.42;">
+            • <strong>Chi phí đánh đổi:</strong> File sạch <code>0</code> lỗi tăng <strong><code>+0.373s</code> / <code>+2.10 MiB</code></strong> ở <code>800M</code> và <strong><code>+0.425s</code> / <code>+2.52 MiB</code></strong> (<code>0.25%</code> file, <code>+2.49s</code> CPU) ở <code>1,000M</code>.<br>
+            • <strong>Có xứng đáng không:</strong> <strong>Hoàn toàn xứng đáng</strong> — tốn <code>&lt;0.43s</code> bảo hiểm nhưng cứu tới <strong><code>+799–999 MiB</code></strong> (<code>~396×</code> wire ROI, tiết kiệm hàng trăm giây WAN thật).
+          </div>
+        </div>
+
+        <div class="box tint" style="padding: 12px 16px; gap: 6px;">
+          <div class="box-title">✅ Kết luận Cải tiến 3 (<code>MRK</code>)</div>
+          <div style="font-size: 13.5px; font-weight: 600; line-height: 1.45;">
+            Cây Merkle <code>SHA-256</code> lá <code>32 KiB</code> triệt tiêu cảnh gửi lại <code>150% / 2 vòng → ~50% / 1 vòng</code>: cứu tới <strong><code>+998.9 MiB</code></strong>, nhanh hơn <strong><code>18.1%–28.7%</code></strong> ở <code>500–1,000M</code> và giữ nguyên tương thích ngược <code>croc-base</code>.
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Số liệu thực đo n = 20 trên Ubuntu loopback · Cả 4 biểu đồ đồng bộ Line Graph</span><span>Slide 13 / 15</span></div>
+    </section>
+
+    <!-- ==================== SLIDE 14: INTEGRATION INT-04 & LIVE CLI ==================== -->
+    <section class="slide" data-title="INT-04 — Kiểm chứng Tích hợp & Demo CLI" data-note="Giới thiệu công việc tích hợp của Lê Thành Đức: 4 test TestUpgrade* chạy -race sạch và demo trực tiếp các cờ CLI của 3 cải tiến.">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker sky">Tích hợp &amp; Lab · INT (Lê Thành Đức)</div>
+            <h2>Kiểm chứng Tích hợp Toàn hệ thống &amp; Kịch bản Demo CLI</h2>
+          </div>
+        </div>
+        <span class="pill"><code>go test -race</code> Xanh 4/4 · Tương thích <code>New ↔ Base</code></span>
+      </div>
+
+      <div class="grid-2" style="flex: 1;">
+        <div class="box" style="justify-content: space-between;">
+          <div class="box-title">🧪 Ma trận Kiểm thử <code>integration_upgrade_test.go</code></div>
+          <table class="mini-tbl" style="flex: 1;">
+            <thead>
+              <tr>
+                <th>Test Case</th>
+                <th>Phạm vi Kiểm chứng</th>
+                <th>Kết quả</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>TestUpgradeAllFeaturesTogether</code></td>
+                <td>Bật cả <code>CMP + SCH + MRK</code>, bóp W0 <code>256K</code> → đủ 3 telemetry events &amp; khớp SHA-256</td>
+                <td><strong style="color: var(--croc-dark);">PASS (-race)</strong></td>
+              </tr>
+              <tr>
+                <td><code>TestUpgradeFallsBackWithLegacyPeer</code></td>
+                <td>1 bên tắt flag nâng cấp → tự fallback về <code>static</code>, không lỗi bắt tay</td>
+                <td><strong style="color: var(--croc-dark);">PASS</strong></td>
+              </tr>
+              <tr>
+                <td><code>TestUpgradeMerkleRepairsChunkCorruptedInTransit</code></td>
+                <td>Lật bit ngay lúc truyền + <code>--sched dynamic</code> → <code>unmarkReceivedChunkRanges</code> sửa 1 vòng</td>
+                <td><strong style="color: var(--croc-dark);">PASS (-race)</strong></td>
+              </tr>
+              <tr>
+                <td><code>TestUpgradeCompatWithCrocBase</code></td>
+                <td>Chạy hai chiều <strong><code>New ↔ croc-base v11.6.6</code></strong> thật (gửi &amp; nhận đều thông suốt)</td>
+                <td><strong style="color: var(--croc-dark);">PASS</strong></td>
+              </tr>
+            </tbody>
+          </table>
+          <div style="font-size: 12.5px; font-weight: 700; color: var(--croc-deep); background: var(--surface-tint); padding: 8px 10px; border-radius: 8px; border: 1.5px solid var(--border-soft);">
+            Thứ tự tại <code>receiveData</code>: Giải mã AEAD → Lọc trùng <code>SCH</code> → Giải nén <code>1B Header CMP</code> → Kiểm chứng Merkle <code>MRK</code>
+          </div>
+        </div>
+
+        <div class="box tint">
+          <div class="box-title">💻 Lệnh Chạy Demo &amp; Kiểm chứng Trực tiếp</div>
+          <div class="sim-tabs">
+            <button class="sim-btn demo-cli-btn active" data-cli="all">🚀 Đủ 3 tính năng</button>
+            <button class="sim-btn demo-cli-btn" data-cli="cmp">🗜️ Demo CMP</button>
+            <button class="sim-btn demo-cli-btn" data-cli="sch">⚡ Demo SCH</button>
+            <button class="sim-btn demo-cli-btn" data-cli="mrk">🌳 Demo MRK</button>
+          </div>
+          <pre class="cli-term" id="cliTermBox"># Bật cả 3 nâng cấp + ghi log telemetry JSONL:
+croc --adaptive-compress --sched dynamic --merkle-resume \
+     --metrics-out metrics.jsonl send payload.tar
+
+# Kiểm tra tích hợp Go + race detector (croc-main/):
+CGO_ENABLED=1 go test -race ./src/croc -run TestUpgrade</pre>
+          <div style="font-size: 12.4px; font-weight: 600; color: var(--muted);" id="cliNote">Gợi ý: Mọi cờ đều an toàn khi giao tiếp với <code>croc v11.6.6</code> gốc nhờ PAKE Feature Flags.</div>
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>CI Gate GitHub: Go vet · Go -race · Python unittest · Docs broken-link check đều xanh</span><span>Slide 14 / 15</span></div>
+    </section>
+
+    <!-- ==================== SLIDE 15: FINAL SUMMARY & Q&A ==================== -->
+    <section class="slide" data-title="Tổng kết 3 Cải tiến & Q&A" data-note="Chốt gọn 1 bảng 3 cải tiến với số liệu n = 20 đồng bộ, nêu thẳng hạn chế đo trên loopback/tc và hướng phát triển tiếp theo, rồi mời Q&A.">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker">Tổng kết Đồ án · Croc_Team-2</div>
+            <h2>Tổng hợp 3 Cải tiến, Hạn chế &amp; Hướng Phát triển</h2>
+          </div>
+        </div>
+        <span class="pill"><code>n = 20</code> trên mọi dải <code>1 → 1,000 MiB</code> · 100% SHA-256 Verified</span>
+      </div>
+
+      <table class="mini-tbl" style="flex: 0 0 auto;">
+        <thead>
+          <tr>
+            <th>Cải tiến &amp; Phụ trách</th>
+            <th>Điểm nghẽn gốc (<code>v11.6.6</code>)</th>
+            <th>Hiệu quả thực đo (<code>n = 20</code>)</th>
+            <th>Trade-off &amp; Khuyến nghị dùng</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. <code>CMP</code></strong><br><span style="font-size:11px; color:var(--muted);">Nguyễn Tiến Nam</span></td>
+            <td>Nén cả file cứng 1 mức theo <code>256 KiB</code> đầu</td>
+            <td><strong style="color:var(--croc-dark);">+16.1% TP</strong> (Text), <strong>-3.3%–-5.3% CPU Recv</strong>, giữ <strong>+0.1%</strong> trên ZIP</td>
+            <td>+1.01–1.64s CPU Sender (<strong>ROI 6.1–6.7×</strong>); bật khi WAN/hỗn hợp</td>
+          </tr>
+          <tr>
+            <td><strong>2. <code>SCH</code></strong><br><span style="font-size:11px; color:var(--muted);">Lê Bá Sơn</span></td>
+            <td>Chia tuần tự mù, nghẽn đuôi khi 1 TCP chậm</td>
+            <td><strong style="color:var(--croc-dark);">-42.8% → -90.8% thời gian</strong> (<code>32 KiB/s</code>, <code>1→800M</code>, <code>1,185 MiB/s</code>)</td>
+            <td>+0.12s CPU (<strong>ROI 4.4×</strong>); LAN đồng đều <code>&gt;1 GiB/s</code> chọn <code>--sched static</code></td>
+          </tr>
+          <tr>
+            <td><strong>3. <code>MRK</code></strong><br><span style="font-size:11px; color:var(--muted);">Lương Hiển Long</span></td>
+            <td>Chỉ quét <code>0x00</code>; hỏng 1 chunk gửi lại <code>100%</code> file</td>
+            <td><strong style="color:var(--croc-dark);">150% (2r) → 50% (1r)</strong>, cứu <strong>+799–999 MiB</strong>, nhanh <strong>+18.1%–+28.7%</strong></td>
+            <td>File sạch <code>1000M</code> tốn +0.43s / 0.25% wire (<strong>~396× wire ROI</strong>); opt-in cho file lớn</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="grid-2" style="margin-top: 12px; flex: 1;">
+        <div class="box sun">
+          <div class="box-title">⚠️ Hạn chế Phép đo</div>
+          <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.2px; font-weight: 600;">
+            <li>Môi trường <code>n = 20</code> chạy trên runner Ubuntu loopback (<code>tc netem</code>, <code>--debug-throttle-worker</code>, <code>CountingProxy</code>) thay cho Internet đa hop thật.</li>
+            <li>Ở mốc <code>1,000 MiB</code>, VM cạn page-cache khiến nền <code>croc-base</code> tăng cục bộ ở <code>SCH 32k</code> &amp; <code>MRK</code>.</li>
+          </ul>
+        </div>
+
+        <div class="box tint">
+          <div class="box-title">🚀 Hướng Phát triển Tiếp theo</div>
+          <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.2px; font-weight: 600;">
+            <li>Thêm codec <code>zstd</code> vào <code>LevelPool</code> của <code>CMP</code> để tăng tỷ lệ nén lẫn tốc độ giải nén.</li>
+            <li>Tự chuyển <code>--sched static ↔ dynamic</code> theo độ lệch tốc độ socket; cache cây Merkle trên đĩa cho file đa GiB.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>🐊 Cảm ơn thầy và hội đồng đã lắng nghe — Croc_Team-2 sẵn sàng phần Q&amp;A!</span><span>Slide 15 / 15</span></div>
     </section>
 
     <div class="progress-bar" id="progressBar"></div>
@@ -1689,6 +2215,205 @@
       btn.classList.add("active");
       viewPanes.forEach((p) => p.classList.toggle("active", p.id === "view-" + btn.dataset.view));
     });
+  });
+
+  /* Slide 8: SCH 4-Lane TCP Simulator */
+  const schSimData = {
+    static32: {
+      bars: ["14%", "78%", "78%", "78%"],
+      colors: ["var(--coral)", "var(--croc)", "var(--croc)", "var(--sky)"],
+      steals: ["0%", "0%", "0%", "0%"],
+      tags: [
+        { cls: "slow", txt: "Nghẽn 32K" },
+        { cls: "idle", txt: "Chờ đuôi W0" },
+        { cls: "idle", txt: "Chờ đuôi W0" },
+        { cls: "idle", txt: "Chờ đuôi W0" }
+      ],
+      g1c: "active-skip", g1v: "Không đo", g1d: "Phát mù 25% số chunk",
+      g2c: "", g2v: "Tắt (Static)", g2d: "W1–W3 xong sớm đứng chờ",
+      g3c: "active-skip", g3v: "1.184s", g3d: "675.8 MiB/s (kẹt đuôi)",
+      outL: "Static 100M / 800M: 1.103s / 1.184s (kẹt chờ W0)",
+      outR: "→ Tắc ở mảnh cuối!"
+    },
+    dyn32: {
+      bars: ["4%", "82%", "82%", "82%"],
+      colors: ["var(--coral)", "var(--croc)", "var(--croc)", "var(--sky)"],
+      steals: ["0%", "14%", "14%", "14%"],
+      tags: [
+        { cls: "slow", txt: "Cooldown W0" },
+        { cls: "steal", txt: "Steal W0!" },
+        { cls: "steal", txt: "Steal W0!" },
+        { cls: "steal", txt: "Steal W0!" }
+      ],
+      g1c: "active-go", g1v: "Slow vs Fast", g1d: "StreamTracker EWMA phát hiện W0",
+      g2c: "active-sky", g2v: "Steal + Idemp", g2d: "W1–W3 cướp hết mảnh kẹt",
+      g3c: "active-go", g3v: "0.677s (-42.8%)", g3d: "1,185.4 MiB/s (gần croc-base!)",
+      outL: "Dynamic 100M / 800M: 0.167s (-84.9%) / 0.677s (-42.8%)",
+      outR: "→ ROI 4.4×, xóa tail latency!"
+    },
+    lan512: {
+      bars: ["72%", "86%", "86%", "86%"],
+      colors: ["var(--sky-dark)", "var(--croc)", "var(--croc)", "var(--sky)"],
+      steals: ["0%", "2%", "2%", "2%"],
+      tags: [
+        { cls: "ok", txt: "512K (0.06s)" },
+        { cls: "ok", txt: "Gần bằng W0" },
+        { cls: "ok", txt: "Gần bằng W0" },
+        { cls: "ok", txt: "Gần bằng W0" }
+      ],
+      g1c: "active-sky", g1v: "Lệch rất nhỏ", g1d: "Mỗi 32K chỉ trễ ~0.06s",
+      g2c: "active-skip", g2v: "Overhead Mutex", g2d: "32,000 chunk tranh khóa mu",
+      g3c: "active-skip", g3v: "1.544s (-20%)", g3d: "Static chỉ 1.287s (nhanh hơn)",
+      outL: "LAN đều ≥500M: 512k 800M/1000M chậm -14.1% / -20.0%",
+      outR: "→ Dùng --sched static!"
+    }
+  };
+  const schSimBtns = document.querySelectorAll(".sch-sim-btn");
+  schSimBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      schSimBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const d = schSimData[btn.dataset.schSim];
+      for (let i = 0; i < 4; i++) {
+        const bar = document.getElementById("schBar" + i);
+        bar.style.width = d.bars[i];
+        bar.style.background = d.colors[i];
+        if (i > 0) document.getElementById("schSteal" + i).style.width = d.steals[i];
+        const tag = document.getElementById("schTag" + i);
+        tag.className = "sch-tag " + d.tags[i].cls;
+        tag.textContent = d.tags[i].txt;
+      }
+      ["1", "2", "3"].forEach((k) => {
+        document.getElementById("schG" + k).className = "gate " + d["g" + k + "c"];
+        document.getElementById("schG" + k + "v").textContent = d["g" + k + "v"];
+        document.getElementById("schG" + k + "d").textContent = d["g" + k + "d"];
+      });
+      document.getElementById("schSimOutLeft").textContent = d.outL;
+      document.getElementById("schSimOutRight").textContent = d.outR;
+    });
+  });
+
+  /* Slide 9: SCH Chart view switcher */
+  const schViewBtns = document.querySelectorAll("[data-sch-view]");
+  const schViewPanes = document.querySelectorAll(".sch-pane");
+  schViewBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      schViewBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      schViewPanes.forEach((p) => p.classList.toggle("active", p.id === "sch-view-" + btn.dataset.schView));
+    });
+  });
+
+  /* Slide 11: MRK Merkle Tree Simulator */
+  const mrkSimData = {
+    corrupt3: {
+      rootCls: "ok", rootTxt: "MerkleRoot ✓ Khớp chữ ký SHA-256",
+      n0Cls: "ok", n0Txt: "Node(0..1): Khớp",
+      n1Cls: "bad", n1Txt: "Node(2..3): Sai nhánh!",
+      l2Cls: "bad", l2Txt: "C2 · Lật 1 bit!",
+      l3Cls: "dim", l3Txt: "C3 · Thiếu 0x00",
+      g1c: "active-go", g1v: "missing + 3 hỏng", g1d: "ScanResumeFile bắt đủ 3 lá lỗi",
+      g2c: "active-sky", g2v: "1 vòng duy nhất", g2d: "Gộp ngay vào TypeRecipientReady",
+      g3c: "active-go", g3v: "501.7 MiB (50.2%)", g3d: "Cứu +998.9 MiB, nhanh +19%",
+      outL: "ScanResumeFile → xin đúng 50% + 3×32 KiB lỗi (1 vòng)",
+      outR: "→ Tiết kiệm ~999 MiB!"
+    },
+    base3: {
+      rootCls: "dim", rootTxt: "Không có cây Merkle (chỉ hash tổng cuối file)",
+      n0Cls: "dim", n0Txt: "Không kiểm tra",
+      n1Cls: "dim", n1Txt: "Bỏ qua C2 (khác 0x00!)",
+      l2Cls: "bad", l2Txt: "C2 · Bỏ sót lật bit!",
+      l3Cls: "dim", l3Txt: "C3 · Thiếu 0x00",
+      g1c: "active-skip", g1v: "Chỉ quét 0x00", g1d: "Không thấy chunk lật 1 bit",
+      g2c: "active-skip", g2v: "2 vòng (Hỏng hash)", g2d: "Cuối file lệch SHA → gửi lại 100%",
+      g3c: "active-skip", g3v: "1,500.6 MiB (150%)", g3d: "Chậm 1.941s ngay cả trên loopback",
+      outL: "croc-base: tải 50% → trượt hash cuối → truyền lại cả 1,000 MiB!",
+      outR: "→ Lãng phí +998.9 MiB!"
+    },
+    clean0: {
+      rootCls: "ok", rootTxt: "MerkleRoot ✓ Toàn bộ phần có sẵn đều hợp lệ",
+      n0Cls: "ok", n0Txt: "Node(0..1): Sạch 100%",
+      n1Cls: "ok", n1Txt: "Node(2..3): Chỉ thiếu C3",
+      l2Cls: "ok", l2Txt: "C2 · Khớp SHA-256",
+      l3Cls: "dim", l3Txt: "C3 · Thiếu 0x00",
+      g1c: "active-go", g1v: "0 chunk hỏng", g1d: "Băm xong phần đĩa trong 1 lượt",
+      g2c: "active-sky", g2v: "1 vòng (50.2%)", g2d: "Chỉ xin phần thiếu 501.6 MiB",
+      g3c: "active-sky", g3v: "+0.425s / +2.52 MiB", g3d: "Chi phí bảo hiểm 0.25% ở 1000M",
+      outL: "File sạch 0 lỗi: cùng 1 vòng 50%, tốn +0.43s kiểm chứng trước",
+      outR: "→ Phí bảo hiểm <0.3% file!"
+    }
+  };
+  const mrkSimBtns = document.querySelectorAll(".mrk-sim-btn");
+  mrkSimBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      mrkSimBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const d = mrkSimData[btn.dataset.mrkSim];
+      const setNode = (id, cls, txt) => {
+        const el = document.getElementById(id);
+        el.className = "mrk-node " + cls;
+        el.textContent = txt;
+      };
+      setNode("mrkRoot", d.rootCls, d.rootTxt);
+      setNode("mrkN0", d.n0Cls, d.n0Txt);
+      setNode("mrkN1", d.n1Cls, d.n1Txt);
+      setNode("mrkL2", d.l2Cls, d.l2Txt);
+      setNode("mrkL3", d.l3Cls, d.l3Txt);
+      ["1", "2", "3"].forEach((k) => {
+        document.getElementById("mrkG" + k).className = "gate " + d["g" + k + "c"];
+        document.getElementById("mrkG" + k + "v").textContent = d["g" + k + "v"];
+        document.getElementById("mrkG" + k + "d").textContent = d["g" + k + "d"];
+      });
+      document.getElementById("mrkSimOutLeft").textContent = d.outL;
+      document.getElementById("mrkSimOutRight").textContent = d.outR;
+    });
+  });
+
+  /* Slide 12: MRK Chart view switcher */
+  const mrkViewBtns = document.querySelectorAll("[data-mrk-view]");
+  const mrkViewPanes = document.querySelectorAll(".mrk-pane");
+  mrkViewBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      mrkViewBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      mrkViewPanes.forEach((p) => p.classList.toggle("active", p.id === "mrk-view-" + btn.dataset.mrkView));
+    });
+  });
+
+  /* Slide 14: INT CLI Demo switcher */
+  const cliSnippets = {
+    all: {
+      code: "# Bật cả 3 nâng cấp + ghi log telemetry JSONL:\ncroc --adaptive-compress --sched dynamic --merkle-resume \\\n     --metrics-out metrics.jsonl send payload.tar\n\n# Kiểm tra tích hợp Go + race detector (croc-main/):\nCGO_ENABLED=1 go test -race ./src/croc -run TestUpgrade",
+      note: "Gợi ý: Mọi cờ đều an toàn khi giao tiếp với croc v11.6.6 gốc nhờ PAKE Feature Flags."
+    },
+    cmp: {
+      code: "# Nén thích ứng 32 KiB qua WAN chậm:\ncroc --adaptive-compress --sched static --metrics-out cmp.jsonl send logs.txt\n\n# Trên máy nhận (vào cùng passphrase):\ncroc --adaptive-compress --yes <secret-code>",
+      note: "Trên WAN 80 Mbps/10 ms: Text tăng +16.1% Throughput, CPU Receiver giảm -3.3% → -5.3%."
+    },
+    sch: {
+      code: "# Bóp thử luồng TCP số 0 xuống 32 KiB/s để quan sát Work-Stealing:\ncroc --sched dynamic --debug-throttle-worker 0:32k \\\n     --metrics-out sch.jsonl send bigfile.bin\n\n# Với LAN gigabit đồng đều siêu nhanh (>1 GiB/s):\ncroc --sched static send bigfile.bin",
+      note: "Dynamic rút ngắn 42.8% → 90.8% thời gian khi 1 luồng bị nghẽn xuống 32 KiB/s (1 → 800 MiB)."
+    },
+    mrk: {
+      code: "# Bật Merkle Resume kiểm chứng từng chunk 32 KiB:\ncroc --merkle-resume --metrics-out mrk.jsonl send archive.bin\n\n# Khi chạy lại sau khi ngắt kết nối (cùng thư mục --out):\ncroc --merkle-resume --overwrite --yes <secret-code>",
+      note: "Nếu có chunk lật bit trên đĩa, sửa chọn lọc trong 1 vòng — cứu +799 đến +999 MiB lưu lượng."
+    }
+  };
+  const demoCliBtns = document.querySelectorAll(".demo-cli-btn");
+  demoCliBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      demoCliBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const item = cliSnippets[btn.dataset.cli];
+      document.getElementById("cliTermBox").textContent = item.code;
+      document.getElementById("cliNote").textContent = item.note;
+    });
+  });
+
+  /* Keep footer Slide X / N synchronized dynamically */
+  slides.forEach((s, i) => {
+    const sp = s.querySelector(".slide-foot span:last-child");
+    if (sp && /^Slide\s+\d+\s*\//.test(sp.textContent)) sp.textContent = `Slide ${i + 1} / ${slides.length}`;
   });
 
   /* Zoom Lightbox */

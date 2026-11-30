@@ -19,9 +19,13 @@ import bench_adaptive_compress
 import bench_cmp_scaling
 import bench_dynamic_sched
 import bench_merkle_resume
+import bench_mrk_scaling
+import bench_sch_scaling
 import croc_bench as bench
 import plot_cmp_scaling
+import plot_mrk_scaling
 import plot_results
+import plot_sch_scaling
 
 
 def row(status, speed="", dataset="text", profile="base"):
@@ -554,6 +558,213 @@ class PlotTest(unittest.TestCase):
             [(suite, name) for suite, _, name, _ in jobs],
             [("adaptive-compress", "cmp"), ("merkle-resume", "mrk"), ("dynamic-sched", "sch")],
         )
+
+
+class SchScalingTest(unittest.TestCase):
+    def test_merge_and_plot_five_english_charts(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            shard1 = root / "s1.csv"
+            shard2 = root / "s2.csv"
+            streams = root / "streams.csv"
+            sizes = [1, 32, 100, 500, 1000]
+            for path, rates in ((shard1, ["512k"]), (shard2, ["32k"])):
+                log = bench.CsvLog(path, bench_sch_scaling.TRIAL_FIELDS)
+                for rate in rates:
+                    for size in sizes:
+                        for prof, mult in (("base", 1.1), ("static", 1.0), ("dynamic", 0.7)):
+                            for trial in (1, 2, 3):
+                                log.write(
+                                    {
+                                        "suite": "sch-scaling",
+                                        "profile": prof,
+                                        "size_mib": size,
+                                        "sched": prof,
+                                        "throttle": "tc",
+                                        "rate": rate,
+                                        "rate_bytes_per_s": 512 * 1024 if rate == "512k" else 32 * 1024,
+                                        "file": f"sch_{size}m.bin",
+                                        "bytes": size * bench.MIB,
+                                        "trial": trial,
+                                        "status": "ok",
+                                        "seconds": size * 0.002 * mult + (0.8 if prof != "dynamic" else 0.0),
+                                        "mib_per_s": 500.0 / mult,
+                                        "sha256_ok": True,
+                                        "sender_ready_seconds": 0.05,
+                                        "sender_cpu_s": size * 0.0012 * (1.05 if prof == "dynamic" else 1.0),
+                                        "receiver_cpu_s": size * 0.0018,
+                                        "receiver_cpu_pct": 10.0,
+                                        "cpu_method": "procfs",
+                                        "binary_sha256": "0",
+                                        "extra_args": "",
+                                        "started_at": "2026-11-30T00:00:00Z",
+                                        "run_dir": "runs/x",
+                                        "error": "",
+                                        "workers": 4,
+                                        "stolen_chunks": 5 if prof == "dynamic" else 0,
+                                        "stream_samples": 10,
+                                    }
+                                )
+                log.close()
+
+            slog = bench.CsvLog(streams, bench_dynamic_sched.STREAM_FIELDS)
+            for rate in ("512k", "32k"):
+                for prof in ("static", "dynamic"):
+                    for wid in range(4):
+                        for t in (0.1, 0.4, 0.8):
+                            slog.write(
+                                {
+                                    "profile": prof,
+                                    "rate": rate,
+                                    "trial": 1,
+                                    "t_seconds": t,
+                                    "worker_id": wid,
+                                    "local_port": 9009 + wid,
+                                    "throughput_bps": 40_000 if wid == 0 else 200_000_000,
+                                    "inflight": 1 if (wid == 0 and t < 0.7) else 0,
+                                    "stolen_chunks": 2 if (prof == "dynamic" and wid > 0 and t > 0.3) else 0,
+                                }
+                            )
+            slog.close()
+
+            merged = root / "merged"
+            rc = bench_sch_scaling.merge_csvs([shard1, shard2], merged, stream_inputs=[streams])
+            self.assertEqual(rc, 0)
+            self.assertTrue((merged / "summary.csv").is_file())
+            self.assertTrue((merged / "streams.csv").is_file())
+
+            try:
+                import matplotlib  # noqa: F401
+            except ImportError:
+                return
+            outputs = plot_sch_scaling.generate_all_charts(
+                merged / "trials.csv", root / "plots", streams_csv=merged / "streams.csv"
+            )
+            self.assertEqual(len(outputs), 5)
+            for png in outputs:
+                self.assertTrue(png.is_file())
+                self.assertGreater(png.stat().st_size, 5000)
+
+    def test_run_one_uses_valid_run_transfer_kwargs(self):
+        captured = {}
+
+        def fake_run_transfer(run_dir, **kwargs):
+            captured["kwargs"] = kwargs
+            return {"status": "ok", "seconds": 0.1, "mib_per_s": 10.0}
+
+        with (
+            mock.patch.object(bench, "free_ports", return_value=[9009, 9010, 9011, 9012, 9013]),
+            mock.patch.object(bench, "run_transfer", fake_run_transfer),
+        ):
+            res, mpath = bench_sch_scaling._run_one(
+                {"name": "dynamic", "path": Path("new"), "global": ["--sched", "dynamic"]},
+                base={"path": Path("base")},
+                source_path=Path("x.bin"),
+                digest="0" * 64,
+                rate="32k",
+                rate_bytes=32768,
+                throttle="flag",
+                run_dir=Path("out/r1"),
+                timeout=60,
+                with_metrics=True,
+            )
+        self.assertEqual(res["status"], "ok")
+        self.assertNotIn("metrics_out", captured["kwargs"])
+        self.assertIn("--metrics-out", captured["kwargs"]["sender_global_args"])
+        self.assertIn("--debug-throttle-worker", captured["kwargs"]["sender_global_args"])
+        self.assertEqual(mpath, Path("out/r1/metrics.jsonl"))
+
+
+class MrkScalingTest(unittest.TestCase):
+    def test_phase1_rate_bounds(self):
+        self.assertEqual(bench_mrk_scaling.phase1_rate_bytes(10 * bench.MIB), int(12.5 * bench.MIB))
+        self.assertEqual(bench_mrk_scaling.phase1_rate_bytes(1 * bench.MIB), 4 * bench.MIB)
+        self.assertEqual(bench_mrk_scaling.phase1_rate_bytes(1000 * bench.MIB), 160 * bench.MIB)
+
+    def test_merge_and_plot_four_english_charts(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            shard1 = root / "s1.csv"
+            shard2 = root / "s2.csv"
+            log1 = bench.CsvLog(shard1, bench_mrk_scaling.TRIAL_FIELDS)
+            log2 = bench.CsvLog(shard2, bench_mrk_scaling.TRIAL_FIELDS)
+
+            for size_mib in bench_mrk_scaling.DEFAULT_SIZES:
+                total_bytes = size_mib * bench.MIB
+                needed = int(total_bytes * 0.50)
+                corrupt_set = (0, 1, 3, 5) if size_mib == 800 else (0, 3)
+                for corrupt in corrupt_set:
+                    for trial in (1, 2):
+                        for prof in ("base", "upgraded"):
+                            base_t = 0.08 + size_mib * 0.0014
+                            if corrupt == 0:
+                                rounds = 1
+                                wire = needed + (int(total_bytes * 0.001) if prof == "upgraded" else 2048)
+                                sec = base_t * (1.20 if prof == "upgraded" else 1.0)
+                            else:
+                                rounds = 2 if prof == "base" else 1
+                                wire = int(total_bytes * 1.49) if prof == "base" else needed + int(total_bytes * 0.0012)
+                                sec = base_t * (1.72 if prof == "base" else 1.24)
+                            row = {
+                                "suite": bench_mrk_scaling.SUITE,
+                                "size_mib": size_mib,
+                                "bytes": total_bytes,
+                                "corrupt_chunks": corrupt,
+                                "profile": prof,
+                                "trial": trial,
+                                "cut": "kill",
+                                "cut_at": 0.5,
+                                "status": "ok",
+                                "sha256_ok": True,
+                                "present_chunks": (total_bytes // 2) // bench_mrk_scaling.CHUNK_SIZE,
+                                "missing_chunks": (total_bytes // 2) // bench_mrk_scaling.CHUNK_SIZE,
+                                "requested_chunks": needed // bench_mrk_scaling.CHUNK_SIZE,
+                                "request_rounds": rounds,
+                                "requested_chunks_total": (wire // bench_mrk_scaling.CHUNK_SIZE),
+                                "needed_bytes": needed,
+                                "resume_wire_bytes": wire,
+                                "wire_overhead_bytes": wire - needed,
+                                "full_resend_ratio": wire / total_bytes,
+                                "resume_seconds": sec + (trial * 0.005),
+                                "resume_receiver_cpu_s": sec * 0.45,
+                                "resume_sender_cpu_s": sec * 0.25,
+                                "resume_total_cpu_s": sec * 0.70,
+                                "mv_events": 1 if prof == "upgraded" else "",
+                                "mv_corrupt_chunks": corrupt if prof == "upgraded" else "",
+                                "mv_retransmitted_bytes": needed if prof == "upgraded" else "",
+                                "mv_saved_bytes": (total_bytes - needed) if prof == "upgraded" else "",
+                                "binary_sha256": "deadbeef",
+                                "extra_args": "--merkle-resume --sched static" if prof == "upgraded" else "",
+                                "started_at": "2026-12-01T00:00:00Z",
+                                "error": "",
+                            }
+                            (log1 if size_mib < 500 else log2).write(row)
+            log1.close()
+            log2.close()
+
+            merged = root / "merged"
+            bench_mrk_scaling.merge_csvs([shard1, shard2], merged)
+            self.assertTrue((merged / "summary.csv").is_file())
+            self.assertTrue((merged / "summary.md").is_file())
+            summary_rows = bench.read_csv(merged / "summary.csv")
+            by_key = {
+                (int(r["corrupt_chunks"]), int(r["size_mib"]), r["profile"]): r
+                for r in summary_rows
+            }
+            self.assertGreater(float(by_key[(3, 1000, "upgraded")]["time_saved_pct_vs_base"]), 0.0)
+            self.assertLess(float(by_key[(0, 1000, "upgraded")]["time_saved_pct_vs_base"]), 0.0)
+
+            plots_dir = merged / "plots"
+            plot_mrk_scaling.main(["--input", str(merged / "trials.csv"), "--out", str(plots_dir)])
+            for name in (
+                "mrk_resend_scaling.png",
+                "mrk_time_scaling.png",
+                "mrk_corrupt_sweep_800m.png",
+                "mrk_tradeoff.png",
+            ):
+                png = plots_dir / name
+                self.assertTrue(png.is_file(), f"missing {name}")
+                self.assertGreater(png.stat().st_size, 10_000, f"empty {name}")
 
 
 if __name__ == "__main__":
