@@ -106,6 +106,8 @@ flowchart LR
   - **Tiêu chí hoàn thành (DoD):** Khi 1 luồng bị bóp tốc độ, các luồng nhanh gánh > 85% tổng lượng chunk và loại bỏ hiện tượng chờ luồng chậm ở cuối file.
 
 - [ ] **`SCH-06`: Phân tích Đồ thị Thông lượng & Hoàn thiện Bài 2 Lab (`Doc_1`)** *(Ngày 5–6)*
+  - **Tiến độ 30/11/2026:** Đã bàn giao [báo cáo SCH-06](son/SCH-06_Benchmark_Report.md): phân tích INT-05, đồ thị từng worker, C2.1–C2.3 và ảnh terminal thật có prompt. Lab bổ sung truyền 800 MiB trên hai tiến trình cùng máy, SHA-256 khớp. Giữ task mở để nhóm xác nhận/bổ sung bằng chứng **hai máy A/B** theo Doc_1 trước khi nộp; phần Work-Stealing có thể ghép vào INT-06 ngay.
+  - **Đính chính theo bằng chứng:** `peerdiscovery v1.7.6` và ảnh lab ghi UDP discovery **9999**, khác số 9009 trong đề; xem §4.4 báo cáo. TCP relay mặc định vẫn là 9009.
   - **Mô tả kỹ thuật:** Xử lý dữ liệu benchmark từ **Đức (`INT-05`)** để phân tích đồ thị thông lượng từng luồng TCP theo thời gian (Static vs Dynamic Work-Stealing). Đồng thời thực hiện và trả lời trọn vẹn **Bài 2 (C2.1–C2.3)** của [Doc_1.md](../Doc_1.md#L93-L115): chụp màn hình lệnh `ss -tupn | grep croc` (hoặc `lsof`/`netstat`), đếm socket TCP `ESTABLISHED`, phân tích Multi-streaming TCP vs Single TCP (Băng thông, Head-of-Line Blocking, Bandwidth-Delay Product) và giải thích socket UDP port 9009.
   - **Phụ thuộc:** Nhận đồ thị & kết quả benchmark từ **Đức (`INT-05`)**; nộp bài viết cho **Đức (`INT-06`)**.
   - **Tiêu chí hoàn thành (DoD):** Đủ đồ thị thông lượng từng luồng (`Doc_2`) và trọn vẹn phần Bài 2 kèm ảnh chụp có rõ username/hostname prompt (`Doc_1`).
