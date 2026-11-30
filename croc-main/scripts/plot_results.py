@@ -61,17 +61,56 @@ def draw(rows, title, target):
                 value = entry[median_field]
                 axis.bar(x, value, width, color=color, label=legend_name)
                 legend_name = None
-                # Từng lượt đo, rải ngang để không đè nhau.
-                spread = [x + (i - (len(points) - 1) / 2) * 0.05 for i in range(len(points))]
-                axis.scatter(spread, points, s=22, color=INK, edgecolors=SURFACE, zorder=3)
+                # Giữ toàn bộ chấm nằm gọn trong thân cột (±width*0.28) kể cả khi n=20.
+                n_pts = len(points)
+                if n_pts > 1:
+                    half_span = min(0.025 * (n_pts - 1), width * 0.28)
+                    spread = [
+                        x - half_span + (2 * half_span * i) / (n_pts - 1)
+                        for i in range(n_pts)
+                    ]
+                else:
+                    spread = [x]
+                dot_size = 12 if n_pts > 8 else 22
+                dot_alpha = 0.65 if n_pts > 8 else 0.95
+                if n_pts >= 5:
+                    p10 = bench.percentile(points, 0.10)
+                    p90 = bench.percentile(points, 0.90)
+                    axis.plot([x, x], [p10, p90], color=INK, linewidth=1.4, zorder=3)
+                    axis.plot(
+                        [x - width * 0.14, x + width * 0.14],
+                        [p10, p10],
+                        color=INK,
+                        linewidth=1.2,
+                        zorder=3,
+                    )
+                    axis.plot(
+                        [x - width * 0.14, x + width * 0.14],
+                        [p90, p90],
+                        color=INK,
+                        linewidth=1.2,
+                        zorder=3,
+                    )
+                axis.scatter(
+                    spread,
+                    points,
+                    s=dot_size,
+                    alpha=dot_alpha,
+                    color=INK,
+                    edgecolors=SURFACE,
+                    linewidths=0.5,
+                    zorder=4,
+                )
                 top = max([top, value, *points])
                 labels.append((x, value))
         # Nhãn trung vị nằm ở chân cột để không bị đọc nhầm là nhãn của một chấm.
         for x, value in labels:
             inside = value > top * 0.15
+            label_str = text.format(value)
             axis.annotate(
-                text.format(value), (x, 0 if inside else value), xytext=(0, 5),
-                textcoords="offset points", ha="center", fontsize=9,
+                label_str, (x, 0 if inside else value), xytext=(0, 5),
+                textcoords="offset points", ha="center",
+                fontsize=8 if len(label_str) >= 6 else 9,
                 color="white" if inside else INK,
             )  # fmt: skip
         axis.set_title(label, color=INK, fontsize=11, loc="left")
@@ -94,7 +133,7 @@ def draw(rows, title, target):
         figure.legend(handles, labels, loc="upper right", frameon=False)
     figure.text(
         0.01, 0.01,
-        "Cột: trung vị các lượt đạt; chấm: từng lượt. Relay localhost; thời gian gồm bắt tay.",
+        "Cột: trung vị (P50); râu: dải P10–P90 (khi n>=5); chấm: từng lượt. Thời gian gồm bắt tay.",
         color=MUTED, fontsize=8.5,
     )  # fmt: skip
     figure.tight_layout(rect=(0, 0.04, 1, 0.95))

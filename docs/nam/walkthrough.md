@@ -70,50 +70,49 @@
 | `bf8debc` | Thêm `fetch-depth: 0`; bước build `croc-base` từ `9e435c2`; sinh dataset; cài `matplotlib`; mở rộng Go bench pattern; chạy `bench_adaptive_compress.py --types text zip random mixed` |
 | `34b3a8b` | Fix: `workflow_dispatch` input `dataset_size` mặc định `full` |
 | `704a0ee` | Fix `EACCES`: bỏ `sudo -E` trước `bench_adaptive_compress.py`; thêm `sudo chmod -R a+rX results` trước artifact upload; sửa `bench_dynamic_sched.py` exit-2 không chặn bước sau |
+| `215d5a9` | Nâng cấp độ tin cậy thống kê (`-count=10` + `benchstat`, `repeats = 20`, tính `P50/Mean/StdDev/P90/P95/95%CI`), thêm job WAN `tc netem` (`80mbit / 10ms`, `wan_repeats = 10`) và sửa link tương đối |
 
 #### Benchmark Suite (Doc_2) thành công
 
-* Run [`46230517324`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46230517324) — **success** (`suite: adaptive-compress`, `dataset: full`, `repeats: 3`, CPU `Intel Xeon 6973P-C`)
-* Artifact `crocs-benchmark-results` giải nén vào `results/crocs-benchmark-results/` (gitignored)
+* Run [`46230517324`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46230517324) (`repeats = 3`, bản khởi tạo) — **success**.
+* Run [`46392419689`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46392419689) (**bản chính thức**, `repeats = 20` localhost + `wan_repeats = 10` WAN `tc netem 80mbit / 10ms` + Go `-count=10` `benchstat`) — **success** cả 2 job song song, 100% SHA-256.
 
-#### Dữ liệu E2E chính (Median throughput, MiB/s)
+#### Dữ liệu E2E Localhost chính (`n = 20`, P50 & Mean ± 95% CI)
 
-| Profile | Base | Upgraded | Δ |
+| Profile | Base P50 (MiB/s) | Upgraded P50 (MiB/s) | Upgraded Mean ± 95% CI |
 |---|---|---|---|
-| text 200 MiB | 223.4 | 210.5 | −5.8 % |
-| zip 200 MiB | 866.6 | 783.4 | −9.6 % |
-| random 800 MiB | 1 284.2 | 1 093.5 | −14.8 % |
-| mixed 200 MiB | 351.5 | 323.5 | −8.0 % |
+| text 200 MiB | 232.5 | 212.0 | 212.5 ± 1.1 |
+| zip 200 MiB | 875.6 | 789.2 | 788.3 ± 4.9 |
+| random 800 MiB | 1302.2 | 1104.5 | 1102.0 ± 5.5 |
+| mixed 200 MiB | 356.4 | 334.2 | 333.0 ± 3.6 |
 
-> [!NOTE] zip và random đều bị file-skip=100% (file được bỏ qua nén cấp chunk) — `Recv CPU` giảm rõ: zip 116.9 % → 98.0 %, random 162.1 % → 120.2 %.
+#### Dữ liệu E2E WAN `tc netem 80 mbit / 10 ms` (`n = 10`)
 
-#### Dữ liệu Telemetry chính
+| Profile | Base P50 | Upgraded P50 | Δ Throughput | Giảm CPU Receiver |
+|---|---|---|---|---|
+| text 200 MiB | 12.8 MiB/s | **13.3 MiB/s** | **+4.5%** | **-4.6%** |
+| zip 200 MiB | 9.0 MiB/s | **9.1 MiB/s** | **+1.9%** | **-7.6%** |
+| mixed 200 MiB | 10.7 MiB/s | **11.3 MiB/s** | **+5.9%** | **-11.2%** |
 
-| Profile | Chunks | CodecRaw skip | Wire/Raw |
+> [!NOTE] Telemetry WAN xác nhận `AdaptiveController` tự nâng level nén lên `BestSpeed (1)` và `DefaultCompression (-1)` trên `text` (`Wire/Raw`: `0.654 -> 0.571`) và `mixed` (`50.0%` `CodecRaw` skip, `Wire/Raw`: `0.825 -> 0.780`).
+
+#### Micro-benchmark tiêu biểu (`count=10`, `benchstat`)
+
+| Benchmark | sec/op (± CI) | Thông lượng | allocs/op |
 |---|---|---|---|
-| text | 6 586 | 0 % | 0.654 |
-| zip | 100 % file-skip | — | — |
-| random | 100 % file-skip | — | — |
-| mixed | 6 497 | 49.6 % | 0.826 |
-
-#### Micro-benchmark tiêu biểu
-
-| Benchmark | ns/op | MB/s | allocs/op |
-|---|---|---|---|
-| `EntropyEstimate` | 5 918 | 5 536 | 0 |
-| `BenchmarkIncompressibleChunkDecision/adaptive-raw` | 0.45 | — | 0 |
-| `AdaptiveVsBaseline/Random_AdaptiveSkipZeroAlloc` | 5 501 | 5 956 | 0 |
-| `AdaptiveVsBaseline/Random_BaselineCompressTo` | 9 800 | 3 343 | 1 |
-| `BenchmarkTransferChunkCompression/pooled-writer-reused-output` | 41 394 | — | 0 |
+| `EntropyEstimate` | 5.930 µs (±3%) | 5.147 GiB/s | 0 |
+| `BenchmarkIncompressibleChunkDecision/adaptive-raw` | 0.4805 ns (±0%) | — | 0 |
+| `AdaptiveVsBaseline/Random_AdaptiveSkipZeroAlloc` | 5.921 µs (±0%) | 5.155 GiB/s | 0 |
+| `AdaptiveVsBaseline/Random_BaselineCompressTo` | 10.53 µs (±20%) | 2.897 GiB/s | 1 |
+| `BenchmarkTransferChunkCompression/pooled-writer-reused-output` | 43.29 µs (±0%) | — | 1 |
 
 #### File đầu ra
 
-* [`docs/nam/CMP-06_Benchmark_Report.md`](../../docs/nam/CMP-06_Benchmark_Report.md): báo cáo đầy đủ (kiến trúc, methodology, bảng micro/E2E/telemetry, biểu đồ, phân tích, cross-review)
-* [`docs/nam/assets/cmp.png`](../../docs/nam/assets/cmp.png): biểu đồ throughput nhúng trong báo cáo
+* [`docs/nam/CMP-06_Benchmark_Report.md`](../../docs/nam/CMP-06_Benchmark_Report.md): báo cáo đầy đủ (kiến trúc, methodology, `count=10` `benchstat`, E2E localhost $n=20$ & WAN `tc netem` $n=10$, telemetry, 3 biểu đồ, phân tích, cross-review)
+* [`docs/nam/assets/cmp.png`](../../docs/nam/assets/cmp.png), [`docs/nam/assets/cmp-wan.png`](../../docs/nam/assets/cmp-wan.png), [`docs/nam/assets/cmp_levels.png`](../../docs/nam/assets/cmp_levels.png): bộ 3 biểu đồ nhúng trong báo cáo
 * [`docs/01_Nam_CMP_Adaptive_Compression.md`](../../docs/01_Nam_CMP_Adaptive_Compression.md): `[x] CMP-06` đã tick với link đến báo cáo
 
 #### Xác minh CI
 
-* **CMP-06 (`93329f1`):** Run [`46231229378`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46231229378) — **success** toàn bộ:
-  * `Docs & Markdown link check` (**success**)
-  * `CI Gate` (**success**)
+* **CMP-06 (`93329f1`):** Run [`46231229378`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46231229378) — **success**
+* **Nâng cấp Benchmark + Fix link (`215d5a9`):** Run [`46390265158`](https://github.com/Horuzyn/Croc_Team-2/actions/runs/46390265158) — **success** toàn bộ 6/6 jobs (`Detect changed paths`, `Docs & Markdown link check`, `Go race detector tests`, `Go vet & unit tests`, `Cross-platform smoke build`, `CI Gate`).

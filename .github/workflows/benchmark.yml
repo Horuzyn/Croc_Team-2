@@ -258,12 +258,12 @@ jobs:
 
           (out_dir / "stats.json").write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
           lines = [
-              "| Dữ liệu | File-level skip | Chunks (`chunk_compress`) | `CodecRaw` (skip) | Skip % | Levels (`0:-2:1:6`) | Wire / Raw | Entropy TB | Compress CPU (ms) |",
+              "| Dữ liệu | File-level skip | Chunks (`chunk_compress`) | `CodecRaw` (skip) | Skip % | Levels (`0:-2:1:-1`) | Wire / Raw | Entropy TB | Compress CPU (ms) |",
               "|---|---|---|---|---|---|---|---|---|",
           ]
           for s in stats:
               lv = s["level_counts"]
-              lv_str = f"{lv.get('0', 0)} / {lv.get('-2', 0)} / {lv.get('1', 0)} / {lv.get('6', 0)}"
+              lv_str = f"{lv.get('0', 0)} / {lv.get('-2', 0)} / {lv.get('1', 0)} / {lv.get('-1', 0)}"
               ent = "" if s["mean_entropy"] is None else f"{s['mean_entropy']:.3f}"
               skip_label = f"{s['skip_pct']:.1f}% (file)" if s["file_level_skipped"] else f"{s['skip_pct']:.1f}%"
               lines.append(
@@ -488,12 +488,12 @@ jobs:
 
           (out_dir / "stats.json").write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
           lines = [
-              f"| Dữ liệu (tc netem {rate} / {delay}) | Chunks | `CodecRaw` (skip) | Levels (`0:-2:1:6`) | Wire / Raw | Entropy TB | Compress CPU (ms) |",
+              f"| Dữ liệu (tc netem {rate} / {delay}) | Chunks | `CodecRaw` (skip) | Levels (`0:-2:1:-1`) | Wire / Raw | Entropy TB | Compress CPU (ms) |",
               "|---|---|---|---|---|---|---|",
           ]
           for s in stats:
               lv = s["level_counts"]
-              lv_str = f"{lv.get('0', 0)} / {lv.get('-2', 0)} / {lv.get('1', 0)} / {lv.get('6', 0)}"
+              lv_str = f"{lv.get('0', 0)} / {lv.get('-2', 0)} / {lv.get('1', 0)} / {lv.get('-1', 0)}"
               ent = "" if s["mean_entropy"] is None else f"{s['mean_entropy']:.3f}"
               skip_label = "100.0% (file)" if s["file_level_skipped"] else f"{s['raw_chunks']} ({s['skip_pct']:.1f}%)"
               lines.append(
