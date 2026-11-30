@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import bench_adaptive_compress
 import bench_merkle_resume
 import croc_bench as bench
 
@@ -36,7 +37,34 @@ class SummaryTest(unittest.TestCase):
     def test_group_without_success_has_no_numbers(self):
         (entry,) = bench.summarize([row("failed")])
         self.assertIsNone(entry["median_mib_per_s"])
+        self.assertIsNone(entry["p90_mib_per_s"])
+        self.assertIsNone(entry["ci95_mib_per_s"])
         self.assertIn("| 0/1 |", bench.markdown_table([entry]))
+
+    def test_distribution_stats_and_percentiles(self):
+        vals = [float(i) for i in range(1, 21)]  # 1..20 (n=20)
+        stats = bench.distribution_stats(vals)
+        self.assertAlmostEqual(stats["median"], 10.5)
+        self.assertAlmostEqual(stats["mean"], 10.5)
+        self.assertAlmostEqual(stats["p90"], 18.1)
+        self.assertAlmostEqual(stats["p95"], 19.05)
+        self.assertIsNotNone(stats["stddev"])
+        self.assertIsNotNone(stats["ci95"])
+        self.assertGreater(stats["ci95"], 0)
+        table = bench.markdown_table(
+            bench.summarize([row("ok", str(v)) for v in vals])
+        )
+        self.assertIn("Mean ± 95% CI", table)
+        self.assertIn("±", table)
+
+    def test_netem_commands_shape(self):
+        setup, cleanup = bench_adaptive_compress.tc_netem_commands(
+            [9010, 9011, 9012, 9013], rate="80mbit", delay="10ms", device="lo"
+        )
+        self.assertIn("80mbit", setup[1])
+        self.assertIn("10ms", setup[1])
+        self.assertEqual(len(setup), 6)  # prio + netem + 4 dport filters
+        self.assertEqual(cleanup, ["tc", "qdisc", "del", "dev", "lo", "root"])
 
 
 class CorruptTest(unittest.TestCase):

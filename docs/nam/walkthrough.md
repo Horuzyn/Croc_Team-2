@@ -1,4 +1,4 @@
-# Walkthrough — Triển khai `CMP-01` → `CMP-05` (`feat/cmp-adaptive`)
+# Walkthrough — Triển khai `CMP-01` → `CMP-06` (`feat/cmp-adaptive`)
 
 ## 1. Các thay đổi đã thực hiện
 

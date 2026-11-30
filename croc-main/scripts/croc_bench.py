@@ -6,6 +6,7 @@ Chạy được trên Windows và Linux, chỉ dùng thư viện chuẩn.
 import csv
 import ctypes
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -42,7 +43,9 @@ TRIAL_FIELDS = [
 
 SUMMARY_FIELDS = [
     "suite", "profile", "dataset", "file", "bytes", "trials_total", "trials_ok",
-    "median_seconds", "median_mib_per_s", "min_mib_per_s", "max_mib_per_s",
+    "median_seconds", "mean_seconds", "stddev_seconds", "p90_seconds", "p95_seconds", "ci95_seconds",
+    "median_mib_per_s", "mean_mib_per_s", "stddev_mib_per_s", "p90_mib_per_s", "p95_mib_per_s", "ci95_mib_per_s",
+    "min_mib_per_s", "max_mib_per_s",
     "median_sender_cpu_s", "median_receiver_cpu_s",
 ]  # fmt: skip
 
@@ -297,14 +300,18 @@ def run_transfer(
     source,
     expected_sha256,
     global_args=(),
+    sender_global_args=(),
     send_args=(),
     receive_args=(),
     timeout=600,
     ready_timeout=120,
+    ports=None,
 ):
     """Truyền source một lần. Trả về dict; status là "ok" hoặc "failed".
 
     seconds tính từ lúc khởi chạy receiver đến lúc receiver thoát, gồm cả bắt tay.
+    sender_global_args là cờ chung chỉ cho sender (đặt trước lệnh send).
+    ports: 5 cổng relay chọn sẵn (cổng đầu để bắt tay, các cổng sau cho dữ liệu).
     KeyboardInterrupt được ném tiếp sau khi đã dừng hết tiến trình.
     """
     run_dir = Path(run_dir).resolve()
@@ -317,7 +324,7 @@ def run_transfer(
     result = {"status": "failed", "sha256_ok": False, "cpu_method": CPU_METHOD}
     try:
         _link_or_copy(source, staged)
-        ports = free_ports(5)
+        ports = list(ports) if ports else free_ports(5)
         secret = transfer_secret()
         common = [
             Path(binary).resolve(), "--relay", f"127.0.0.1:{ports[0]}", "--relay6", "",
@@ -347,7 +354,8 @@ def run_transfer(
             sender = group.spawn(
                 "sender",
                 [
-                    *common, "send", "--no-local", "--transport", "relay",
+                    *common, *sender_global_args,
+                    "send", "--no-local", "--transport", "relay",
                     *send_args, source.name,
                 ],  # fmt: skip
                 cwd=send_dir,
@@ -560,8 +568,61 @@ def read_csv(path):
         return list(csv.DictReader(stream))
 
 
+# Giá trị tới hạn Student's t hai phía ở mức tin cậy 95% (alpha = 0.05) theo bậc tự do df = n - 1.
+_T_CRIT_95 = {
+    1: 12.706205, 2: 4.302653, 3: 3.182446, 4: 2.776445, 5: 2.570582,
+    6: 2.446912, 7: 2.364624, 8: 2.306004, 9: 2.262157, 10: 2.228139,
+    11: 2.200985, 12: 2.178813, 13: 2.160369, 14: 2.144787, 15: 2.131450,
+    16: 2.119905, 17: 2.109816, 18: 2.100922, 19: 2.093024, 20: 2.085963,
+    21: 2.079614, 22: 2.073873, 23: 2.068658, 24: 2.063899, 25: 2.059539,
+    26: 2.055529, 27: 2.051831, 28: 2.048407, 29: 2.045230, 30: 2.042272,
+}
+
+
+def percentile(values, q):
+    """Phân vị nội suy tuyến tính tại q in [0, 1]; trả về None nếu danh sách rỗng."""
+    if not values:
+        return None
+    if not 0.0 <= q <= 1.0:
+        raise ValueError(f"quantile q phải nằm trong [0, 1], nhận {q}")
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return ordered[0]
+    pos = q * (len(ordered) - 1)
+    lo = math.floor(pos)
+    hi = math.ceil(pos)
+    return ordered[lo] + (pos - lo) * (ordered[hi] - ordered[lo])
+
+
+def distribution_stats(values):
+    """Tính median (P50), mean, stddev, P90, P95, nửa độ rộng 95% CI, min, max."""
+    if not values:
+        return {
+            "median": None, "mean": None, "stddev": None,
+            "p90": None, "p95": None, "ci95": None,
+            "min": None, "max": None,
+        }
+    n = len(values)
+    mean = statistics.mean(values)
+    stddev = statistics.stdev(values) if n >= 2 else None
+    ci95 = None
+    if stddev is not None:
+        t_crit = _T_CRIT_95.get(n - 1, 1.959964)
+        ci95 = t_crit * stddev / math.sqrt(n)
+    return {
+        "median": statistics.median(values),
+        "mean": mean,
+        "stddev": stddev,
+        "p90": percentile(values, 0.90),
+        "p95": percentile(values, 0.95),
+        "ci95": ci95,
+        "min": min(values),
+        "max": max(values),
+    }
+
+
 def summarize(rows):
-    """Trung vị theo (profile, dataset). Lượt không ok bị loại khỏi thống kê."""
+    """Thống kê P50/Mean/StdDev/P90/P95/95%CI theo (profile, dataset). Loại lượt lỗi."""
     groups = {}
     for row in rows:
         key = tuple(row[name] for name in ("suite", "profile", "dataset", "file", "bytes"))
@@ -577,16 +638,27 @@ def summarize(rows):
             found = values(name)
             return statistics.median(found) if found else None
 
-        speeds = values("mib_per_s")
+        sec_stats = distribution_stats(values("seconds"))
+        spd_stats = distribution_stats(values("mib_per_s"))
         summary.append(
             dict(
                 zip(("suite", "profile", "dataset", "file", "bytes"), key),
                 trials_total=len(group),
                 trials_ok=len(ok),
-                median_seconds=median("seconds"),
-                median_mib_per_s=median("mib_per_s"),
-                min_mib_per_s=min(speeds, default=None),
-                max_mib_per_s=max(speeds, default=None),
+                median_seconds=sec_stats["median"],
+                mean_seconds=sec_stats["mean"],
+                stddev_seconds=sec_stats["stddev"],
+                p90_seconds=sec_stats["p90"],
+                p95_seconds=sec_stats["p95"],
+                ci95_seconds=sec_stats["ci95"],
+                median_mib_per_s=spd_stats["median"],
+                mean_mib_per_s=spd_stats["mean"],
+                stddev_mib_per_s=spd_stats["stddev"],
+                p90_mib_per_s=spd_stats["p90"],
+                p95_mib_per_s=spd_stats["p95"],
+                ci95_mib_per_s=spd_stats["ci95"],
+                min_mib_per_s=spd_stats["min"],
+                max_mib_per_s=spd_stats["max"],
                 median_sender_cpu_s=median("sender_cpu_s"),
                 median_receiver_cpu_s=median("receiver_cpu_s"),
             )
@@ -599,19 +671,28 @@ def markdown_table(summary):
         return "" if value is None else f"{value:.{digits}f}"
 
     lines = [
-        "| Profile | Dữ liệu | MiB | Lượt đạt | Trung vị (s) | Trung vị MiB/s "
-        "| Min–Max MiB/s | CPU sender (s) | CPU receiver (s) |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Profile | Dữ liệu | MiB | Lượt đạt | P50 (s) | P90 / P95 (s) | P50 MiB/s "
+        "| Mean ± 95% CI MiB/s | StdDev | Min–Max MiB/s | CPU sender (s) | CPU receiver (s) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in summary:
         spread = ""
         if row["min_mib_per_s"] is not None:
             spread = f"{row['min_mib_per_s']:.1f}–{row['max_mib_per_s']:.1f}"
+        p90_p95 = ""
+        if row.get("p90_seconds") is not None and row.get("p95_seconds") is not None:
+            p90_p95 = f"{row['p90_seconds']:.3f} / {row['p95_seconds']:.3f}"
+        mean_ci = number(row.get("mean_mib_per_s"), 1)
+        if row.get("mean_mib_per_s") is not None and row.get("ci95_mib_per_s") is not None:
+            mean_ci = f"{row['mean_mib_per_s']:.1f} ± {row['ci95_mib_per_s']:.1f}"
         lines.append(
             f"| {row['profile']} | {row['dataset']} | {int(row['bytes']) / MIB:.0f} "
             f"| {row['trials_ok']}/{row['trials_total']} "
             f"| {number(row['median_seconds'], 3)} "
-            f"| {number(row['median_mib_per_s'], 1)} | {spread} "
+            f"| {p90_p95} "
+            f"| {number(row['median_mib_per_s'], 1)} "
+            f"| {mean_ci} "
+            f"| {number(row.get('stddev_mib_per_s'), 1)} | {spread} "
             f"| {number(row['median_sender_cpu_s'], 3)} "
             f"| {number(row['median_receiver_cpu_s'], 3)} |"
         )

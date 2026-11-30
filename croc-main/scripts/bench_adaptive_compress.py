@@ -13,9 +13,12 @@ So sánh khi đã có bản nâng cấp:
 """
 
 import argparse
+import contextlib
 import datetime
+import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 
 import croc_bench as bench
@@ -55,12 +58,87 @@ def parse(argv):
         default=["text", "zip", "random"],
     )
     parser.add_argument("--timeout", type=float, default=600, help="giây cho mỗi lượt")
+    parser.add_argument(
+        "--netem-rate",
+        help="giới hạn băng thông chiều gửi bằng Linux tc netem (vd: 80mbit, 50mbit)",
+    )
+    parser.add_argument(
+        "--netem-delay",
+        default="",
+        help="trễ một chiều thêm bằng tc netem (vd: 10ms); chỉ dùng cùng --netem-rate",
+    )
+    parser.add_argument("--netem-device", default="lo", help="interface mạng cho tc netem")
     args = parser.parse_args(argv)
     if args.repeats < 1:
         parser.error("--repeats phải >= 1")
     if args.timeout <= 0:
         parser.error("--timeout phải > 0")
+    if args.netem_delay and not args.netem_rate:
+        parser.error("--netem-delay cần đi kèm --netem-rate")
     return args
+
+
+def _tc_prefix():
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        return []
+    if shutil.which("sudo"):
+        probe = subprocess.run(["sudo", "-n", "true"], capture_output=True)
+        if probe.returncode == 0:
+            return ["sudo", "-n"]
+    raise bench.BenchError("--netem-rate cần quyền root hoặc sudo không mật khẩu")
+
+
+def tc_netem_commands(ports, *, rate, delay="", device="lo"):
+    """Lệnh tc: gom toàn bộ cổng dữ liệu (ports[1:]) qua một qdisc netem chung."""
+    netem = ["tc", "qdisc", "add", "dev", device, "parent", "1:4", "handle", "40:", "netem"]
+    if delay:
+        netem += ["delay", delay]
+    netem += ["rate", rate]
+    setup = [
+        [
+            "tc", "qdisc", "add", "dev", device, "root", "handle", "1:", "prio",
+            "bands", "4", "priomap", *["0"] * 16,
+        ],
+        netem,
+    ]
+    for port in ports:
+        setup.append(
+            [
+                "tc", "filter", "add", "dev", device, "parent", "1:", "protocol", "ip",
+                "prio", "1", "u32", "match", "ip", "dport", str(port), "0xffff", "flowid", "1:4",
+            ]
+        )
+    cleanup = ["tc", "qdisc", "del", "dev", device, "root"]
+    return setup, cleanup
+
+
+def check_netem(device):
+    if not sys.platform.startswith("linux"):
+        raise bench.BenchError("--netem-rate chỉ hỗ trợ Linux (iproute2 tc)")
+    if not shutil.which("tc"):
+        raise bench.BenchError("không thấy lệnh tc (cài iproute2)")
+    prefix = _tc_prefix()
+    shown = subprocess.check_output(["tc", "qdisc", "show", "dev", device], text=True)
+    if not any(tag in shown for tag in ("noqueue", "pfifo_fast", "fq_codel")):
+        raise bench.BenchError(f"{device} đã có qdisc gốc, không ghi đè: {shown.strip()}")
+    return prefix
+
+
+@contextlib.contextmanager
+def apply_netem(ports, *, rate, delay="", device="lo", prefix=()):
+    if not rate:
+        yield
+        return
+    setup, cleanup = tc_netem_commands(ports, rate=rate, delay=delay, device=device)
+    try:
+        for command in setup:
+            subprocess.run([*prefix, *command], check=True, capture_output=True)
+        yield
+    except subprocess.CalledProcessError as error:
+        stderr = error.stderr.decode(errors="replace").strip() if error.stderr else ""
+        raise bench.BenchError(f"{' '.join(error.cmd)}: {stderr}") from error
+    finally:
+        subprocess.run([*prefix, *cleanup], capture_output=True)
 
 
 def run(args):
@@ -118,6 +196,17 @@ def run(args):
     if shutil.disk_usage(out).free < 2 * largest + 256 * bench.MIB:
         raise bench.BenchError("không đủ đĩa trống cho lượt đo")
 
+    netem_prefix = ()
+    if args.netem_rate:
+        netem_prefix = tuple(check_netem(args.netem_device))
+
+    measurement = dict(MEASUREMENT)
+    if args.netem_rate:
+        measurement["network"] = (
+            f"relay trên 127.0.0.1, tc netem trên {args.netem_device} "
+            f"(rate={args.netem_rate}, delay={args.netem_delay or '0ms'})"
+        )
+
     meta = {
         "suite": SUITE,
         "status": "running",
@@ -129,8 +218,10 @@ def run(args):
         "data_dir": str(args.data_dir.resolve()),
         "datasets": datasets,
         "repeats": args.repeats,
+        "netem_rate": args.netem_rate,
+        "netem_delay": args.netem_delay or None,
         "cpu_method": bench.CPU_METHOD,
-        "measurement": MEASUREMENT,
+        "measurement": measurement,
         "notes": [pending] if pending else [],
     }
     bench.write_json(out / "meta.json", meta)
@@ -144,17 +235,27 @@ def run(args):
                 for profile in profiles if trial % 2 else profiles[::-1]:
                     case = f"{trial:02}-{data['type']}-{profile['name']}"
                     started_at = datetime.datetime.now().astimezone().isoformat()
-                    result = bench.run_transfer(
-                        out / "runs" / case,
-                        binary=profile["path"],
-                        relay_binary=base["path"],
-                        source=data["path"],
-                        expected_sha256=data["sha256"],
-                        global_args=profile["global"],
-                        send_args=profile["send"],
-                        receive_args=profile["receive"],
-                        timeout=args.timeout,
-                    )
+                    ports = bench.free_ports(5) if args.netem_rate else None
+                    data_ports = ports[1:] if ports else ()
+                    with apply_netem(
+                        data_ports,
+                        rate=args.netem_rate,
+                        delay=args.netem_delay,
+                        device=args.netem_device,
+                        prefix=netem_prefix,
+                    ):
+                        result = bench.run_transfer(
+                            out / "runs" / case,
+                            binary=profile["path"],
+                            relay_binary=base["path"],
+                            source=data["path"],
+                            expected_sha256=data["sha256"],
+                            global_args=profile["global"],
+                            send_args=profile["send"],
+                            receive_args=profile["receive"],
+                            timeout=args.timeout,
+                            ports=ports,
+                        )
                     row = {
                         "suite": SUITE,
                         "profile": profile["name"],
