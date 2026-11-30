@@ -811,6 +811,20 @@
   .pkt-slow { animation: slowStuck 2.4s ease-in-out infinite; }
   .warn-pulse { animation: blinkWarn 1.3s ease-in-out infinite; }
 
+  /* SCH 4-lane TCP simulator & scoped panes */
+  .sch-lanes { display: flex; flex-direction: column; gap: 9px; }
+  .sch-lane { display: grid; grid-template-columns: 78px 1fr 94px; align-items: center; gap: 10px; font-size: 12.2px; font-weight: 800; }
+  .sch-bar-track { height: 18px; background: #e2e8f0; border: 1.5px solid var(--border); border-radius: 999px; overflow: hidden; display: flex; }
+  .sch-bar-fill { height: 100%; transition: width 0.35s ease, background 0.35s ease; }
+  .sch-bar-steal { height: 100%; background: var(--sun); border-left: 1.5px dashed #12331b; transition: width 0.35s ease; }
+  .sch-tag { font-size: 11px; font-weight: 800; padding: 3px 7px; border-radius: 6px; text-align: center; border: 1.5px solid var(--border); }
+  .sch-tag.ok { background: #ecfccb; color: var(--croc-deep); }
+  .sch-tag.slow { background: #ffedd5; color: #c2410c; }
+  .sch-tag.steal { background: #fef08a; color: #854d0e; }
+  .sch-tag.idle { background: #e2e8f0; color: #475569; }
+  .sch-pane { display: none; gap: 12px; min-height: 0; }
+  .sch-pane.active { display: flex; }
+
   @media print {
     body { background: #fff; height: auto; overflow: visible; }
     .topbar, .notes-drawer, .overview, .lightbox { display: none !important; }
@@ -1400,43 +1414,244 @@
       <div class="slide-foot"><span>Chuẩn mẫu hoàn chỉnh cho Cải tiến 1 — Cải tiến 2 &amp; 3 sẽ áp dụng cùng phong cách này</span><span>Slide 7 / 13</span></div>
     </section>
 
-    <!-- ==================== SLIDES 8-13: STRUCTURED TEMPLATES FOR SCH / MRK / INT ==================== -->
-    <section class="slide" data-title="SCH (1/2) — Giải pháp [Khung chờ]" data-note="Khung Slide 8 cho Cải tiến 2 (Lê Bá Sơn): sẽ xây mô phỏng trực quan 4 làn TCP Work-Stealing tương tự Slide 4.">
+    <!-- ==================== SLIDE 8: SCH SOLUTION & 4-LANE TCP SIMULATOR ==================== -->
+    <section class="slide" data-title="SCH (1/3) — Giải pháp & Mô phỏng Work-Stealing" data-note="Cho người xem bấm trực tiếp 3 nút kịch bản bên phải để thấy sự khác biệt giữa Static (cả 3 luồng nhanh phải đứng chờ Worker 0 chốt đuôi), Dynamic Work-Stealing ở 32 KiB/s (cướp chunk xong sớm), và LAN nhanh 512 KiB/s.">
       <div class="slide-head">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Cải tiến 2 · SCH (Lê Bá Sơn) — Khung mẫu</div>
-            <h2>Lập lịch Chunk Động &amp; Work-Stealing đa luồng TCP</h2>
+            <div class="kicker">Cải tiến 2 · SCH (Lê Bá Sơn)</div>
+            <h2>Lập lịch Động &amp; Work-Stealing đa luồng TCP — Chỗ sửa &amp; Cơ chế</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — Học theo mẫu Slide 4</span>
+        <span class="pill"><code>--sched dynamic | static</code> · EWMA + Steal</span>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">⚡</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 8 — Mô phỏng 4 Luồng TCP &amp; Vị trí sửa đổi <code>SCH</code></h3>
-        <p style="max-width: 680px; color: var(--muted); font-size: 14.5px;">Sẽ triển khai mô phỏng tương tác <code>Static vs Dynamic Work-Stealing</code> + bản đồ code (<code>stream_metrics.go</code>, <code>chunk_scheduler.go</code>, idempotent bitmap ở <code>croc.go</code>).</p>
+
+      <div class="cmp-sol-grid">
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="box sun">
+            <div class="box-title">🎯 Tại sao quan trọng trong thực tế?</div>
+            <p style="font-size: 13.8px; line-height: 1.45; font-weight: 600;">Qua Wi-Fi, 4G/5G hay Relay đa luồng, chỉ cần <strong>1 trong 4 kết nối TCP bị nghẽn</strong> là 3 luồng còn lại phải chờ chốt đuôi — triệt tiêu <em>tail latency</em> giúp giảm mạnh thời gian chờ cả phiên.</p>
+          </div>
+
+          <div class="box" style="flex: 1;">
+            <div class="box-title">🔧 Thêm mới &amp; Sửa đổi ở đâu?</div>
+            <div class="file-chips">
+              <span class="f-chip add">+ stream_metrics.go</span>
+              <span class="f-chip add">+ chunk_scheduler.go</span>
+              <span class="f-chip mod">✎ chunk_queue.go</span>
+              <span class="f-chip mod">✎ croc.go (sendData/receiveData)</span>
+            </div>
+            <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.1px; font-weight: 600; margin-top: 4px;">
+              <li><strong>Đo luồng EWMA:</strong> <code>StreamTracker</code> phân tầng <code>Fast / Normal / Slow</code> theo tốc độ thực từng socket TCP.</li>
+              <li><strong>Cướp việc (Work-Steal):</strong> Luồng <code>Fast</code> cướp chunk giữ quá ngưỡng (<code>Steal</code>); mở <code>ReenqueueRanges</code> cho <code>MRK</code>.</li>
+              <li><strong>Idempotent Receive:</strong> Bitmap phía nhận lọc trùng an toàn nếu bản sao steal đến sau.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="box tint">
+          <div class="box-title">⚡ Mô phỏng Trực tiếp 4 Luồng TCP (Bóp Worker 0)</div>
+          <div class="sim-tabs">
+            <button class="sim-btn sch-sim-btn active" data-sch-sim="static32">🐢 Static · 32 KiB/s</button>
+            <button class="sim-btn sch-sim-btn" data-sch-sim="dyn32">⚡ Dynamic Steal · 32 KiB/s</button>
+            <button class="sim-btn sch-sim-btn" data-sch-sim="lan512">🚀 LAN 512 KiB/s (Ít lệch)</button>
+          </div>
+
+          <div class="sim-stage">
+            <div class="sch-lanes">
+              <div class="sch-lane">
+                <span>Worker 0</span>
+                <div class="sch-bar-track"><div class="sch-bar-fill" id="schBar0" style="width: 14%; background: var(--coral);"></div></div>
+                <span class="sch-tag slow" id="schTag0">Nghẽn 32K</span>
+              </div>
+              <div class="sch-lane">
+                <span>Worker 1</span>
+                <div class="sch-bar-track"><div class="sch-bar-fill" id="schBar1" style="width: 78%; background: var(--croc);"></div><div class="sch-bar-steal" id="schSteal1" style="width: 0%;"></div></div>
+                <span class="sch-tag idle" id="schTag1">Chờ đuôi W0</span>
+              </div>
+              <div class="sch-lane">
+                <span>Worker 2</span>
+                <div class="sch-bar-track"><div class="sch-bar-fill" id="schBar2" style="width: 78%; background: var(--croc);"></div><div class="sch-bar-steal" id="schSteal2" style="width: 0%;"></div></div>
+                <span class="sch-tag idle" id="schTag2">Chờ đuôi W0</span>
+              </div>
+              <div class="sch-lane">
+                <span>Worker 3</span>
+                <div class="sch-bar-track"><div class="sch-bar-fill" id="schBar3" style="width: 78%; background: var(--sky);"></div><div class="sch-bar-steal" id="schSteal3" style="width: 0%;"></div></div>
+                <span class="sch-tag idle" id="schTag3">Chờ đuôi W0</span>
+              </div>
+            </div>
+
+            <div class="sim-gates" style="margin-top: 2px;">
+              <div class="gate active-skip" id="schG1">
+                <div class="g-k">Phân loại W0</div>
+                <div class="g-v" id="schG1v">Không đo</div>
+                <div class="g-d" id="schG1d">Phát mù 25% số chunk</div>
+              </div>
+              <div class="gate" id="schG2">
+                <div class="g-k">Work-Stealing</div>
+                <div class="g-v" id="schG2v">Tắt (Static)</div>
+                <div class="g-d" id="schG2d">W1–W3 xong sớm đứng chờ</div>
+              </div>
+              <div class="gate active-skip" id="schG3">
+                <div class="g-k">Kết quả 800 MiB</div>
+                <div class="g-v" id="schG3v">1.184s</div>
+                <div class="g-d" id="schG3d">675.8 MiB/s (kẹt đuôi)</div>
+              </div>
+            </div>
+
+            <div class="sim-output">
+              <span id="schSimOutLeft">Static 100M/800M: 1.103s / 1.184s (kẹt chờ W0)</span>
+              <span id="schSimOutRight" style="color: var(--sun);">→ Tắc ở mảnh cuối!</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="slide-foot"><span>Cải tiến 2 · Sẽ hoàn thiện đồng bộ sau khi duyệt phong cách mới</span><span>Slide 8 / 13</span></div>
+
+      <div class="slide-foot"><span>Cải tiến 2 · Bấm 3 nút kịch bản để quan sát cơ chế cứu nghẽn đuôi và giới hạn khi mạng đều</span><span>Slide 8 / 14</span></div>
     </section>
 
-    <section class="slide" data-title="SCH (2/2) — Kết quả & Trade-off [Khung chờ]" data-note="Khung Slide 9 cho Sơn: biểu đồ sch.png, streams-32k.png, streams-512k.png (-32.47% ở 32 KiB/s) + 3 nhận xét + Trade-off.">
+    <!-- ==================== SLIDE 9: SCH RESULTS & STREAMS SWITCHER ==================== -->
+    <section class="slide" data-title="SCH (2/3) — Scaling 1 → 1,000 MiB & 3 Nhận xét" data-note="Nhấn mạnh biểu đồ bên trái và chuyển tab sang Per-Stream Behavior để thấy bằng chứng Worker 1-3 cướp việc kết thúc ở 0.38s thay vì treo chờ Worker 0 đến 0.80s.">
+      <div class="slide-head" style="margin-bottom: 10px; padding-bottom: 8px;">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker sky">Cải tiến 2 · SCH — Kết quả Thực nghiệm (n = 20)</div>
+            <h2>Scaling <code>1 → 1,000 MiB</code> &amp; Hành vi từng Luồng TCP</h2>
+          </div>
+        </div>
+        <div class="view-bar" style="margin: 0;">
+          <button class="toggle-btn active" data-sch-view="scaling">📈 Time &amp; Throughput</button>
+          <button class="toggle-btn sky" data-sch-view="streams">🔀 Streams 32k &amp; 512k</button>
+          <button class="toggle-btn" data-sch-view="time">⏱ Phóng to Time</button>
+        </div>
+      </div>
+
+      <div class="sch-pane active" id="sch-view-scaling" style="flex: 0 0 265px;">
+        <div class="chart-card" style="flex: 1;" data-zoom="./son/assets/sch06/sch_time_scaling.png">
+          <img src="./son/assets/sch06/sch_time_scaling.png" alt="SCH Transfer Time Scaling">
+        </div>
+        <div class="chart-card" style="flex: 1;" data-zoom="./son/assets/sch06/sch_throughput_scaling.png">
+          <img src="./son/assets/sch06/sch_throughput_scaling.png" alt="SCH Throughput Scaling">
+        </div>
+      </div>
+
+      <div class="sch-pane" id="sch-view-streams" style="flex: 0 0 265px;">
+        <div class="chart-card" style="flex: 1;" data-zoom="./son/assets/sch06/sch_streams_32k.png">
+          <img src="./son/assets/sch06/sch_streams_32k.png" alt="Per-Stream 32k">
+        </div>
+        <div class="chart-card" style="flex: 1;" data-zoom="./son/assets/sch06/sch_streams_512k.png">
+          <img src="./son/assets/sch06/sch_streams_512k.png" alt="Per-Stream 512k">
+        </div>
+      </div>
+
+      <div class="sch-pane" id="sch-view-time" style="flex: 0 0 265px;">
+        <div class="chart-card" style="flex: 1;" data-zoom="./son/assets/sch06/sch_time_scaling.png">
+          <img src="./son/assets/sch06/sch_time_scaling.png" alt="SCH Transfer Time Scaling Large">
+        </div>
+      </div>
+
+      <table class="mini-tbl" style="margin-top: 10px;">
+        <thead>
+          <tr>
+            <th>Mức bóp W0</th>
+            <th>Kích thước</th>
+            <th><code>croc-base</code> (không bóp)</th>
+            <th><code>--sched static</code></th>
+            <th><code>--sched dynamic</code></th>
+            <th>Chênh lệch (<code>dyn</code> vs <code>static</code>)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>32 KiB/s</strong></td>
+            <td><code>100 MiB</code></td>
+            <td><code>0.155s</code> (<code>645.8 MiB/s</code>)</td>
+            <td><code>1.103s</code> (<code>90.7 MiB/s</code>)</td>
+            <td><strong><code>0.167s</code></strong> (<code>603.1 MiB/s</code>)</td>
+            <td><strong style="color: var(--croc-dark);">-84.9% thời gian · 6.7× TP</strong></td>
+          </tr>
+          <tr>
+            <td><strong>32 KiB/s</strong></td>
+            <td><code>800 MiB</code></td>
+            <td><code>0.574s</code> (<code>1,394.5 MiB/s</code>)</td>
+            <td><code>1.184s</code> (<code>675.8 MiB/s</code>)</td>
+            <td><strong><code>0.677s</code></strong> (<code>1,185.4 MiB/s</code>)</td>
+            <td><strong style="color: var(--croc-dark);">-42.8% thời gian · 1.75× TP</strong></td>
+          </tr>
+          <tr>
+            <td><strong>32 KiB/s</strong></td>
+            <td><code>1,000 MiB</code></td>
+            <td><code>1.153s</code> (<code>882.7 MiB/s</code>)</td>
+            <td><code>1.436s</code> (<code>726.7 MiB/s</code>)</td>
+            <td><code>1.407s</code> (<code>723.0 MiB/s</code>)</td>
+            <td><code>+2.0%</code> (VM chạm page-cache)</td>
+          </tr>
+          <tr>
+            <td><strong>512 KiB/s</strong></td>
+            <td><code>800 → 1,000M</code></td>
+            <td><code>0.605s → 1.255s</code></td>
+            <td><code>0.615s → 1.287s</code></td>
+            <td><code>0.702s → 1.544s</code></td>
+            <td><strong style="color: var(--coral);">-14.1% → -20.0% chậm hơn</strong></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="insight-3">
+        <div class="ins-card">
+          <strong>1. Xu hướng đồ thị nhất quán</strong>
+          Tại <code>32 KiB/s</code>, <code>dynamic</code> bám sát mốc trần <code>croc-base</code>; timeline <code>32k</code> chứng minh <code>W1–W3</code> cướp chunk xong ở <code>0.38s</code> (<code>static</code> treo tới <code>0.80s</code>).
+        </div>
+        <div class="ins-card">
+          <strong>2. Thắng rõ ở <code>32 KiB/s</code> (<code>1→800M</code>)</strong>
+          Rút ngắn <strong><code>42.8% → 90.8%</code></strong> thời gian truyền, đạt <code>1,185 MiB/s</code> ở <code>800M</code> nhờ hạ tải W0 + work-stealing kịp thời.
+        </div>
+        <div class="ins-card">
+          <strong>3. Vì sao 2 vùng còn lại giảm/đảo</strong>
+          <code>1000M (32k)</code> VM cạn page-cache đẩy nền <code>base</code> lên; còn <code>512k ≥ 500M</code> ít kẹt đuôi nên lộ chi phí mutex (<code>-11.4% → -20%</code>).
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Ubuntu loopback 4 luồng TCP (--debug-throttle-worker) · Click biểu đồ để phóng to</span><span>Slide 9 / 14</span></div>
+    </section>
+
+    <!-- ==================== SLIDE 10: SCH TRADE-OFF & CONCLUSION ==================== -->
+    <section class="slide" data-title="SCH (3/3) — Trade-off & Kết luận" data-note="Trình bày trung thực cả hai chiều: đáng giá rõ rệt ở nghẽn lệch nặng 32 KiB/s (ROI 4.4x ở 800M), nhưng không nên dùng trên mạng LAN gigabyte đồng đều nên nhóm giữ flag --sched static.">
       <div class="slide-head">
         <div class="head-left">
           <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
           <div>
-            <div class="kicker muted">Cải tiến 2 · SCH (Lê Bá Sơn) — Kết quả &amp; Trade-off</div>
-            <h2>Hiệu quả Work-Stealing khi 1 Luồng TCP bị Bóp băng thông</h2>
+            <div class="kicker coral">Cải tiến 2 · SCH — Đánh đổi &amp; Kết luận</div>
+            <h2>Trade-off: Chi phí Điều phối &amp; CPU Sender vs Xóa Tail Latency</h2>
           </div>
         </div>
-        <span class="pill draft">Khung chờ — Học theo mẫu Slide 6 &amp; 7</span>
+        <span class="pill sun">⚖️ ROI <code>4.4×</code> tại <code>800M 32k</code> · Giữ <code>--sched static</code> cho LAN đều</span>
       </div>
-      <div class="box placeholder" style="flex: 1;">
-        <div style="font-size: 38px; margin-bottom: 8px;">📊</div>
-        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 9 — Biểu đồ <code>sch.png</code> &amp; <code>streams-32k/512k.png</code></h3>
-        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Chèn view switcher cho đồ thị từng worker · KPI nổi bật <strong><code>-32.47%</code> thời gian ở 32 KiB/s</strong> · 3 gạch nhận xét &amp; Trade-off gửi trùng chunk steal.</p>
+
+      <div class="chart-card" style="flex: 0 0 375px;" data-zoom="./son/assets/sch06/sch_tradeoff.png">
+        <img src="./son/assets/sch06/sch_tradeoff.png" alt="SCH Trade-off Analysis">
       </div>
-      <div class="slide-foot"><span>Cải tiến 2 · Chờ ghép biểu đồ SCH-06</span><span>Slide 9 / 13</span></div>
+
+      <div class="grid-2" style="margin-top: 12px;">
+        <div class="box sun" style="padding: 12px 16px; gap: 6px;">
+          <div class="box-title">⚖️ Trade-off ngắn gọn (2 chiều trung thực)</div>
+          <div style="font-size: 13.2px; font-weight: 600; line-height: 1.42;">
+            • <strong>Chi phí đánh đổi:</strong> Tại <code>800M 32k</code>, Sender CPU tăng <strong><code>+0.12s</code></strong> (<code>0.59s → 0.71s</code>); ở <code>512k (≥500M)</code> ít nghẽn đuôi nên mutex/EWMA làm chậm <strong><code>11.4%–20.0%</code></strong>.<br>
+            • <strong>Có xứng đáng không:</strong> <strong>Xứng đáng đúng bài toán nghẽn đa luồng</strong> (<code>+0.12s</code> CPU cứu <strong><code>0.51s</code></strong> wall time = <strong>ROI <code>4.4×</code></strong>, dải <code>10–200M</code> đạt <code>&gt;20×</code>); trên LAN đều <code>&gt;1 GiB/s</code> dùng <code>--sched static</code>.
+          </div>
+        </div>
+
+        <div class="box tint" style="padding: 12px 16px; gap: 6px;">
+          <div class="box-title">✅ Kết luận Cải tiến 2 (<code>SCH</code>)</div>
+          <div style="font-size: 13.5px; font-weight: 600; line-height: 1.45;">
+            Lập lịch động EWMA kết hợp work-stealing triệt tiêu nghẽn đuôi đa luồng TCP: rút ngắn <strong><code>42.8% → 90.8%</code></strong> thời gian truyền (<code>1 → 800 MiB</code> ở <code>32 KiB/s</code>), mở API <code>ReenqueueRanges</code> cho <code>MRK</code> và giữ nguyên <code>--sched static</code> tương thích ngược <code>croc-base</code>.
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Dữ liệu thực đo 960 lượt (20/20 tại 48 tổ hợp) · Run 46471110519</span><span>Slide 10 / 14</span></div>
     </section>
 
     <section class="slide" data-title="MRK (1/2) — Giải pháp [Khung chờ]" data-note="Khung Slide 10 cho Cải tiến 3 (Lương Hiển Long): mô phỏng tương tác cây Merkle 32 KiB phát hiện đúng 3 lá hỏng.">
@@ -1689,6 +1904,99 @@
       btn.classList.add("active");
       viewPanes.forEach((p) => p.classList.toggle("active", p.id === "view-" + btn.dataset.view));
     });
+  });
+
+  /* Slide 8: SCH 4-Lane TCP Simulator */
+  const schSimData = {
+    static32: {
+      bars: ["14%", "78%", "78%", "78%"],
+      colors: ["var(--coral)", "var(--croc)", "var(--croc)", "var(--sky)"],
+      steals: ["0%", "0%", "0%", "0%"],
+      tags: [
+        { cls: "slow", txt: "Nghẽn 32K" },
+        { cls: "idle", txt: "Chờ đuôi W0" },
+        { cls: "idle", txt: "Chờ đuôi W0" },
+        { cls: "idle", txt: "Chờ đuôi W0" }
+      ],
+      g1c: "active-skip", g1v: "Không đo", g1d: "Phát mù 25% số chunk",
+      g2c: "", g2v: "Tắt (Static)", g2d: "W1–W3 xong sớm đứng chờ",
+      g3c: "active-skip", g3v: "1.184s", g3d: "675.8 MiB/s (kẹt đuôi)",
+      outL: "Static 100M / 800M: 1.103s / 1.184s (kẹt chờ W0)",
+      outR: "→ Tắc ở mảnh cuối!"
+    },
+    dyn32: {
+      bars: ["4%", "82%", "82%", "82%"],
+      colors: ["var(--coral)", "var(--croc)", "var(--croc)", "var(--sky)"],
+      steals: ["0%", "14%", "14%", "14%"],
+      tags: [
+        { cls: "slow", txt: "Cooldown W0" },
+        { cls: "steal", txt: "Steal W0!" },
+        { cls: "steal", txt: "Steal W0!" },
+        { cls: "steal", txt: "Steal W0!" }
+      ],
+      g1c: "active-go", g1v: "Slow vs Fast", g1d: "StreamTracker EWMA phát hiện W0",
+      g2c: "active-sky", g2v: "Steal + Idemp", g2d: "W1–W3 cướp hết mảnh kẹt",
+      g3c: "active-go", g3v: "0.677s (-42.8%)", g3d: "1,185.4 MiB/s (gần croc-base!)",
+      outL: "Dynamic 100M / 800M: 0.167s (-84.9%) / 0.677s (-42.8%)",
+      outR: "→ ROI 4.4×, xóa tail latency!"
+    },
+    lan512: {
+      bars: ["72%", "86%", "86%", "86%"],
+      colors: ["var(--sky-dark)", "var(--croc)", "var(--croc)", "var(--sky)"],
+      steals: ["0%", "2%", "2%", "2%"],
+      tags: [
+        { cls: "ok", txt: "512K (0.06s)" },
+        { cls: "ok", txt: "Gần bằng W0" },
+        { cls: "ok", txt: "Gần bằng W0" },
+        { cls: "ok", txt: "Gần bằng W0" }
+      ],
+      g1c: "active-sky", g1v: "Lệch rất nhỏ", g1d: "Mỗi 32K chỉ trễ ~0.06s",
+      g2c: "active-skip", g2v: "Overhead Mutex", g2d: "32,000 chunk tranh khóa mu",
+      g3c: "active-skip", g3v: "1.544s (-20%)", g3d: "Static chỉ 1.287s (nhanh hơn)",
+      outL: "LAN đều ≥500M: 512k 800M/1000M chậm -14.1% / -20.0%",
+      outR: "→ Dùng --sched static!"
+    }
+  };
+  const schSimBtns = document.querySelectorAll(".sch-sim-btn");
+  schSimBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      schSimBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const d = schSimData[btn.dataset.schSim];
+      for (let i = 0; i < 4; i++) {
+        const bar = document.getElementById("schBar" + i);
+        bar.style.width = d.bars[i];
+        bar.style.background = d.colors[i];
+        if (i > 0) document.getElementById("schSteal" + i).style.width = d.steals[i];
+        const tag = document.getElementById("schTag" + i);
+        tag.className = "sch-tag " + d.tags[i].cls;
+        tag.textContent = d.tags[i].txt;
+      }
+      ["1", "2", "3"].forEach((k) => {
+        document.getElementById("schG" + k).className = "gate " + d["g" + k + "c"];
+        document.getElementById("schG" + k + "v").textContent = d["g" + k + "v"];
+        document.getElementById("schG" + k + "d").textContent = d["g" + k + "d"];
+      });
+      document.getElementById("schSimOutLeft").textContent = d.outL;
+      document.getElementById("schSimOutRight").textContent = d.outR;
+    });
+  });
+
+  /* Slide 9: SCH Chart view switcher */
+  const schViewBtns = document.querySelectorAll("[data-sch-view]");
+  const schViewPanes = document.querySelectorAll(".sch-pane");
+  schViewBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      schViewBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      schViewPanes.forEach((p) => p.classList.toggle("active", p.id === "sch-view-" + btn.dataset.schView));
+    });
+  });
+
+  /* Keep footer Slide X / N synchronized dynamically */
+  slides.forEach((s, i) => {
+    const sp = s.querySelector(".slide-foot span:last-child");
+    if (sp && /^Slide\s+\d+\s*\//.test(sp.textContent)) sp.textContent = `Slide ${i + 1} / ${slides.length}`;
   });
 
   /* Zoom Lightbox */

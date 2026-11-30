@@ -1,6 +1,6 @@
 # Báo cáo Cải tiến Giao thức & Hiệu suất cho `croc` (`Croc_Team-2`)
 
-> **Nhóm thực hiện:** `Croc_Team-2` (`Nam · CMP` · `Sơn · SCH` · `Long · MRK` · `Đức · INT`)  
+> **Nhóm thực hiện:** `Croc_Team-2` (`Nguyễn Tiến Nam · Leader · CMP` · `Lương Hiển Long · Phó GOAT · MRK` · `Lê Bá Sơn · Phó GOAT · SCH` · `Lê Thành Đức · Phó GOAT · INT`)  
 > **Nền tảng gốc:** `croc v11.6.6` ([croc-main](../croc-main)) · **Tài liệu kỹ thuật chi tiết:** [CMP](./01_Nam_CMP_Adaptive_Compression.md) · [SCH](./02_Son_SCH_Dynamic_Scheduling.md) · [MRK](./03_Long_MRK_Merkle_Resume.md) · [INT](./04_Duc_INT_Integration_Benchmark_Lab.md)
 
 ---
@@ -74,9 +74,61 @@ Nén thích ứng theo chunk `32 KiB` xử lý đúng điểm mù của cơ ch�
 
 ---
 
-## 3. Cải tiến 2 (`SCH` — Sơn): Lập lịch Chunk Động & Work-Stealing đa luồng TCP
+## 3. Cải tiến 2 (`SCH` — Lê Bá Sơn): Lập lịch Chunk Động & Work-Stealing đa luồng TCP
 
-> **[Đang chờ hoàn thiện theo chuẩn mẫu Cải tiến 1]** — Sẽ điền đầy đủ theo đúng khung: Pain-point (tail latency khi luồng TCP nghẽn) & nơi sửa/thêm (`stream_metrics.go`, `chunk_scheduler.go`, `croc.go`) → Biểu đồ (`sch.png`, `streams-32k.png`, `streams-512k.png`) & Bảng nổi bật (`-32.5%` ở `32 KiB/s`) + 3 gạch nhận xét → Trade-off (cạnh tranh/gửi trùng & giới hạn đo) → Kết luận.
+### 3.1. Vấn đề gốc, Tầm quan trọng & Giải pháp
+
+* **Vấn đề cụ thể cần giải quyết:** Cơ chế `requestedChunkQueue` trong [chunk_queue.go](../croc-main/src/croc/chunk_queue.go) phát tuần tự từng offset `32 KiB` cho các worker TCP một cách mù: không đo tốc độ thực tế từng kết nối, không hạ tải luồng đang nghẽn và không cướp lại chunk bị giữ lâu (`work-stealing`). Chỉ cần `1` trong `4` luồng TCP bị bóp băng thông hoặc rớt gói, các luồng nhanh xong sớm vẫn phải đứng chờ luồng chậm chốt mảnh cuối (**nghẽn đuôi — tail latency**).
+* **Tầm quan trọng thực tế:** Khi truyền file đa luồng qua Wi-Fi không ổn định, 4G/5G hoặc Relay Internet có độ trễ lệch pha giữa các socket TCP, hiệu suất cả phiên bị ghìm đúng bằng tốc độ luồng yếu nhất; triệt tiêu nghẽn đuôi trực tiếp rút ngắn thời gian chờ hoàn tất file cho người dùng.
+* **Giải pháp kỹ thuật (thêm mới & sửa đổi tường minh):** Chọn chế độ qua `--sched dynamic|static` (thương lượng PAKE `dynamic-chunk-sched-v1`, tự động fallback về tuần tự với `croc-base`):
+  * **Thêm mới [stream_metrics.go](../croc-main/src/croc/stream_metrics.go):** `StreamTracker` tính thông lượng EWMA và độ trễ gửi của từng `workerID` (`RecordSendSample`), tự phân tầng `Fast / Normal / Slow` (`ClassifyWorker`) so với trung vị toàn pool và xuất snapshot JSONL (`stream_stat`).
+  * **Thêm mới [chunk_scheduler.go](../croc-main/src/croc/chunk_scheduler.go):** `adaptiveChunkScheduler` (cài đặt `ChunkScheduler`) ưu tiên cấp chunk cho luồng `Fast`, áp dụng cooldown giảm tải luồng `Slow`, kích hoạt **work-stealing** (`Steal` theo `midStealThreshold` / `endgameStealThreshold` dựa trên `inflightChunkState` + `pagedChunkBitset`), và mở `ReenqueueRanges` phục vụ `MRK`.
+  * **Sửa [chunk_queue.go](../croc-main/src/croc/chunk_queue.go) & [croc.go](../croc-main/src/croc/croc.go):** Nối `newChunkSchedulerByMode` vào `startSenderUnit` / `sendData`, truyền `netSendDuration` cho `CMP`, đồng thời bổ sung **Idempotent Receive** (`unmarkReceivedChunkRanges` và bitmap chống cộng đúp/ghi đè sai nếu bản sao steal đến sau).
+
+### 3.2. Kết quả Thực nghiệm (GitHub Actions Ubuntu Linux, loopback `127.0.0.1`, `4` luồng TCP bóp Worker 0 ở `32 KiB/s` & `512 KiB/s` qua `--debug-throttle-worker`, dải `1 → 1,000 MiB`, $n = 20$)
+
+#### Biểu đồ Scaling Thời gian, Thông lượng & Hành vi từng Luồng TCP
+
+![Mean Transfer Time Scaling 1 đến 1000 MiB](./son/assets/sch06/sch_time_scaling.png)
+
+![Mean Throughput Scaling 1 đến 1000 MiB](./son/assets/sch06/sch_throughput_scaling.png)
+
+![Per-Stream Behavior tại 800 MiB khi bóp Worker 0 ở 32 KiB/s](./son/assets/sch06/sch_streams_32k.png)
+
+![Per-Stream Behavior tại 800 MiB khi bóp Worker 0 ở 512 KiB/s](./son/assets/sch06/sch_streams_512k.png)
+
+#### Bảng Tổng hợp Kết quả Nổi bật (`--sched dynamic` vs `--sched static`, $n = 20$)
+
+| Mức bóp W0 | Kích thước | `croc-base` *(không bóp)* | `--sched static` | `--sched dynamic` | Chênh lệch (`dyn` vs `static`) |
+|---|---|---|---|---|---|
+| **`32 KiB/s`** | `10 MiB` | `0.097s` (`102.9 MiB/s`) | `1.093s` (`9.15 MiB/s`) | **`0.101s`** (`99.55 MiB/s`) | **`-90.8%` thời gian** (`10.9× TP`) |
+| **`32 KiB/s`** | `100 MiB` | `0.155s` (`645.8 MiB/s`) | `1.103s` (`90.66 MiB/s`) | **`0.167s`** (`603.09 MiB/s`) | **`-84.9%` thời gian** (`6.7× TP`) |
+| **`32 KiB/s`** | `800 MiB` | `0.574s` (`1,394.5 MiB/s`) | `1.184s` (`675.76 MiB/s`) | **`0.677s`** (`1,185.42 MiB/s`) | **`-42.8%` thời gian** (`1.75× TP`) |
+| **`32 KiB/s`** | `1,000 MiB` | `1.153s` (`882.7 MiB/s`) | `1.436s` (`726.69 MiB/s`) | `1.407s` (`722.95 MiB/s`) | `+2.0%` *(VM chạm ngưỡng cache)* |
+| **`512 KiB/s`** | `100 MiB` | `0.190s` (`527.7 MiB/s`) | `0.237s` (`423.87 MiB/s`) | **`0.213s`** (`471.30 MiB/s`) | **`-10.1%` thời gian** (`+11.2% TP`) |
+| **`512 KiB/s`** | `800 MiB` | `0.605s` (`1,323.7 MiB/s`) | `0.615s` (`1,301.04 MiB/s`) | `0.702s` (`1,140.17 MiB/s`) | **`+14.1%` chậm hơn** (`-12.4% TP`) |
+| **`512 KiB/s`** | `1,000 MiB` | `1.255s` (`797.0 MiB/s`) | `1.287s` (`777.12 MiB/s`) | `1.544s` (`648.48 MiB/s`) | **`+20.0%` chậm hơn** (`-16.6% TP`) |
+
+#### Nhận xét từ Biểu đồ
+
+* **Xu hướng đồ thị nhất quán giữa thời gian và thông lượng:** Ở kịch bản nghẽn nặng `32 KiB/s` (`1 → 800 MiB`), đường `dynamic` bám sát mốc trần không nghẽn `croc-base` với `95% CI` hẹp, trong khi `static` bị giữ dưới bức tường tail latency `~1.1s`; trên `sch_streams_32k.png`, các luồng khỏe `W1–W3` cướp chunk của `W0` và kết thúc ở `~0.38s` thay vì treo chờ tới `0.80s`.
+* **Giải pháp thể hiện rõ nhất ở nghẽn lệch mạnh (`32 KiB/s`) trong dải `1 → 800 MiB`:** Nhờ giảm tải luồng chậm và work-stealing kịp thời các mảnh cuối, `--sched dynamic` rút ngắn thời gian truyền **`42.8% → 90.8%`** và tăng thông lượng **`1.75× → 10.9×`** (`100 MiB`: `1.103s → 0.167s`; `800 MiB`: `1.184s → 0.677s`).
+* **Hai vùng còn lại giảm biên độ thắng hoặc đảo chiều do giới hạn bộ nhớ VM & lock overhead:** Tại `32 KiB/s` mốc `1,000 MiB`, VM hết RAM page-cache làm mốc nền `croc-base` vọt lên `1.153s` khiến mức rút ngắn còn `+2.0%`; còn tại `512 KiB/s` (mỗi chunk `32 KiB` chỉ trễ `~0.06s`), `static` gần như không kẹt đuôi nên từ `500 → 1,000 MiB` chi phí mutex + `StreamTracker` làm `dynamic` chậm hơn **`11.4% → 20.0%`**.
+
+### 3.3. Trade-off
+
+![Phân tích Trade-off SCH: CPU Sender Overhead vs Wall-Time Saved](./son/assets/sch06/sch_tradeoff.png)
+
+`SCH` đánh đổi **CPU phía Sender** (tính EWMA trong `StreamTracker`, khóa mutex điều phối hàng chục nghìn chunk, kiểm tra steal) và **nguy cơ gửi trùng một ít chunk khi steal** để đổi lấy việc xóa tail latency khi một luồng TCP bị nghẽn:
+
+* **Chi phí đánh đổi thực đo:** Tại `800 MiB` (`32 KiB/s`), `Mean Sender CPU` tăng **`+0.12s`** (`0.591s → 0.708s`); trên loopback siêu nhanh không kẹt đuôi (`512 KiB/s`), chi phí CPU tăng `+0.07–0.24s` ở dải `500–1,000 MiB` (`1000M`: `2.030s → 2.268s`) và làm wall time chậm **`11.4%–20.0%`**.
+* **Có xứng đáng không & vì sao:** **Xứng đáng cho đúng bài toán nghẽn đa luồng**, vì tại `32 KiB/s` chỉ tốn thêm `0.12s` CPU để tiết kiệm **`0.51s` wall time** ở `800 MiB` (**ROI `4.4×`**, dải `10–200 MiB` đạt **`> 20×`**); khi chạy mạng LAN/loopback đồng đều siêu nhanh (`> 1 GiB/s`), chỉ cần đặt `--sched static` để tránh hoàn toàn chi phí điều phối.
+
+### 3.4. Kết luận
+
+Lập lịch động EWMA kết hợp work-stealing loại bỏ điểm nghẽn đuôi đa luồng TCP của `croc v11.6.6`: rút ngắn **`42.8% → 90.8%`** thời gian truyền (`1 → 800 MiB`) khi một luồng bị bóp xuống `32 KiB/s`, đồng thời duy trì tùy chọn `--sched static|dynamic` và cung cấp sẵn API `ReenqueueRanges` cho `MRK` mà vẫn tương thích ngược với `croc-base`.
+
+*(Chi tiết nhật ký socket `ss` và phân tích stream bổ sung xem thêm tại [SCH-06_Benchmark_Report.md](./son/SCH-06_Benchmark_Report.md).)*
 
 ---
 
