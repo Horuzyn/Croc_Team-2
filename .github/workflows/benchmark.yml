@@ -746,8 +746,8 @@ jobs:
       matrix:
         rate: ["512k", "32k"]
         bucket:
-          - { name: "1-200m", sizes: "1 10 32 100 200", half: "all", capture: "0" }
-          - { name: "500m", sizes: "500", half: "all", capture: "0" }
+          - { name: "1-100m", sizes: "1 10 32 100", half: "all", capture: "0" }
+          - { name: "200-500m", sizes: "200 500", half: "all", capture: "0" }
           - { name: "800m", sizes: "800", half: "all", capture: "800" }
           - { name: "1000m-p1", sizes: "1000", half: "p1", capture: "0" }
           - { name: "1000m-p2", sizes: "1000", half: "p2", capture: "0" }
@@ -819,10 +819,10 @@ jobs:
           if [[ "$CAPTURE" -gt 0 ]]; then
             EXTRA_ARGS+=(--capture-streams-size "$CAPTURE")
           fi
-          sudo -E python3 croc-main/scripts/bench_sch_scaling.py \
+          python3 croc-main/scripts/bench_sch_scaling.py \
             --new croc-main/bin/croc-upgraded \
             --rate "$RATE" \
-            --throttle tc \
+            --throttle flag \
             --sizes $SIZES \
             --repeats "$SCALING_REPEATS" \
             --trial-start "$T_START" \

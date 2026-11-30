@@ -23,7 +23,7 @@ RATES = [
 ]
 
 PROFILES = {
-    "base": ("croc-base (throttled)", "#6b7280", ":", "^", 1.8),
+    "base": ("croc-base (reference)", "#6b7280", ":", "^", 1.8),
     "static": ("croc-upgraded --sched static", "#1f6fd6", "--", "o", 2.0),
     "dynamic": ("croc-upgraded --sched dynamic", "#e85d22", "-", "s", 2.5),
 }
@@ -166,7 +166,7 @@ def _draw_two_panel(series, *, metric_key, lo_key, hi_key, ylabel, title, target
     fig.text(
         0.015,
         0.01,
-        "Lines: Mean; Shaded bands: 95% CI (n = 20 trials/point). Linux tc TBF throttling on TCP data port 0 (4 streams total).",
+        "Lines: Mean; Shaded bands: 95% CI (n = 20 trials/point). Single-stream throttling on Worker 0 (4 streams total).",
         color=MUTED,
         fontsize=8.5,
     )
@@ -330,7 +330,7 @@ def _draw_tradeoff(series, *, target):
     fig.text(
         0.015,
         0.01,
-        "Note: Mean values from 20 trials/size under Linux tc single-stream throttling.",
+        "Note: Mean values from 20 trials/size under single-stream throttling (--debug-throttle-worker 0:<rate>).",
         color=MUTED,
         fontsize=8.3,
     )

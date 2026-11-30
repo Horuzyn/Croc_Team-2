@@ -378,10 +378,10 @@ def run(args):
                             with_metrics=True,
                         )
                         if res["status"] == "ok" and mpath and mpath.is_file():
-                            streams, _ = sch_bench.collect_streams(
-                                mpath, profile=profile["name"], rate=rate, trial=1
-                            )
-                            for srow in streams:
+                            events = sch_bench.read_stream_events(mpath)
+                            for srow in sch_bench.stream_rows(
+                                events, profile=profile["name"], rate=rate, trial=1
+                            ):
                                 stream_log.write(srow)
                         shutil.rmtree(out / "runs" / case, ignore_errors=True)
             finally:
