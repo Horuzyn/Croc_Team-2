@@ -10,6 +10,7 @@ dataset_*.zip
 # Telemetry & kết quả benchmark sinh tự động
 *.jsonl
 results/
+docs/duc/out/
 Captures/
 
 # Sản phẩm biên dịch Go & file tạm
