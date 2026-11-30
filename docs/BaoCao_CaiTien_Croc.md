@@ -29,7 +29,7 @@
   * **Thêm mới [controller.go](../croc-main/src/compress/controller.go) & [level_pool.go](../croc-main/src/compress/level_pool.go):** `AdaptiveController` đo EWMA tỉ lệ `t_compress / (t_compress + t_net_send)` với ngưỡng trễ `hystThreshold = 5` chunk để tự chuyển 3 `sync.Pool` (`LevelPool`, `0 allocs/op`) giữa `HuffmanOnly (-2)` ↔ `BestSpeed (1)` ↔ `DefaultCompression (-1)`.
   * **Sửa `sendData` / `receiveData` ([croc.go](../croc-main/src/croc/croc.go)):** Thay khung cũ bằng `[1B CodecHeader][8B Offset LE][Payload]` (`0x00` bỏ giải nén, `0x01` gọi `DecompressTo`) và phản hồi `t_net_send` về `AdaptiveController`.
 
-### 2.2. Kết quả Thực nghiệm (`WAN tc netem 80 mbit / 10 ms`, `1 → 1,000 MiB`, $n = 20$, cô lập `--sched static`)
+### 2.2. Kết quả Thực nghiệm (Môi trường giả lập WAN `80 Mbps / trễ 10 ms` qua Linux `tc netem`, dải `1 → 1,000 MiB`, $n = 20$, cô lập `--sched static`)
 
 #### Biểu đồ Tổng hợp 6 Đường (So sánh chéo 3 Loại dữ liệu)
 
@@ -43,19 +43,19 @@
 
 ![Mean CPU Receiver WAN theo kích thước 1 đến 1000 MiB](./nam/assets/cmp_cpu_scaling.png)
 
-#### Bảng Tổng hợp Kết quả Nổi bật (tại mốc `1000 MiB`)
+#### Bảng Tổng hợp Kết quả Nổi bật (trạng thái ổn định tại `1000 MiB` & biên độ dải `≥ 32 MiB`)
 
-| Tập dữ liệu (`1000 MiB`) | Mean Throughput (`base → upgraded`) | Thời gian TB (`base → upgraded`) | Mean CPU Receiver (`base → upgraded`) | Kết quả nổi bật |
+| Tập dữ liệu | Biên độ tăng TP (`32 → 1000 MiB`) | Mean TP `1000M` (`base → upgraded`) | Thời gian `1000M` (`base → upgraded`) | Kết quả nổi bật (`1000M`) |
 |---|---|---|---|---|
-| **Text** | `13.95 → 16.19 MiB/s` | `71.710s → 61.763s` | `8.741s → 8.450s` | **`+16.1%` Throughput**, **`-3.3%` CPU Recv** |
-| **Mixed** (50/50) | `11.32 → 12.26 MiB/s` | `88.348s → 81.597s` | `5.752s → 5.447s` | **`+8.3%` Throughput**, **`-5.3%` CPU Recv** |
-| **ZIP** (nén sẵn) | `9.44 → 9.45 MiB/s` | `105.935s → 105.817s` | `2.487s → 2.519s` | **`+0.1%` Throughput** (bảo toàn hiệu năng) |
+| **Text** | `+13.4% → +16.5%` | `13.95 → 16.19 MiB/s` | `71.710s → 61.763s` | **`+16.1%` TP**, **`-3.3%` CPU Recv** |
+| **Mixed** (50/50) | `+4.3% → +13.1%` *(đỉnh ở `100M`)* | `11.32 → 12.26 MiB/s` | `88.348s → 81.597s` | **`+8.3%` TP**, **`-5.3%` CPU Recv** |
+| **ZIP** (nén sẵn) | `-4.2% → +0.6%` | `9.44 → 9.45 MiB/s` | `105.935s → 105.817s` | **`+0.1%` TP** (bảo toàn hiệu năng) |
 
 #### Nhận xét từ Biểu đồ
 
 * **Xu hướng đồ thị có sự tương đồng cao:** Cả 2 đồ thị tổng hợp lẫn 2 đồ thị tách riêng đều giữ cùng một quy luật trên toàn dải `1 → 1,000 MiB`: từ mốc `32 MiB` trở lên, đường `croc-upgraded` tách rõ lên trên ở `Mean Throughput` và nằm đều phía dưới ở `Mean CPU Receiver` trên hai nhóm nén được, với dải tin cậy `95% CI` hẹp không chồng lấn.
-* **Giải pháp thể hiện rõ nhất ở nhóm `Text` vùng `≥ 32 MiB`:** Với `100%` chunk nén được và số chunk đủ lớn để vượt qua pha khởi động PAKE cùng ngưỡng trễ `hystThreshold = 5`, `AdaptiveController` tự đẩy mức nén lên `BestSpeed`/`Default`, đạt **`+16.1%` Mean Throughput** (tiết kiệm **`9.95s`**) và **`-3.3%` CPU Receiver** tại `1000 MiB`.
-* **Hai khoảng còn lại không tách mạnh bằng do bản chất dữ liệu & pha khởi động:** Trên **`ZIP`** (`+0.1%`), entropy đã bão hòa nên cả hai phiên bản đều bỏ qua bước nén khiến 2 đường trùng khít (không đốt CPU thừa); trên **`Mixed`** (`+8.3%`), một nửa payload là byte ngẫu nhiên không rút gọn được băng thông nên mức tăng tốc giảm một nửa so với `Text`, bù lại giảm **`-5.3%` CPU Receiver** nhờ bỏ giải nén trọn 50% chunk `CodecRaw` (còn ở đoạn nhỏ `1–10 MiB`, thời gian bắt tay PAKE cố định lấn át nên chưa phân tách rõ).
+* **Giải pháp thể hiện rõ nhất ở nhóm `Text` và bứt phá từ mốc `≥ 32 MiB`:** Nhờ `100%` chunk nén được và vượt qua pha khởi động PAKE lẫn `hystThreshold = 5`, cải tiến nhảy vọt ngay từ `32 MiB` (`+16.5%`), đạt đỉnh `%` / ROI của `Mixed` ở `100–200 MiB` (`+11.5% → +13.1%`, `-9.1%` CPU Recv), và đạt **trạng thái ổn định tốc độ cao nhất + tiết kiệm thời gian tuyệt đối lớn nhất tại `800–1,000 MiB`** (`Text +16.1%–+16.4%`, tiết kiệm **`9.95s`**).
+* **Hai khoảng còn lại không tách mạnh bằng do bản chất dữ liệu & pha khởi động:** Trên **`ZIP`** (`+0.1%`), entropy đã bão hòa nên cả hai phiên bản đều bỏ qua bước nén khiến 2 đường trùng khít (không đốt CPU thừa); trên **`Mixed`** (`+8.3%` tại `1000M`), một nửa payload là byte ngẫu nhiên không rút gọn được băng thông nên mức tăng tốc giảm một nửa so với `Text`, bù lại giảm **`-5.3%` CPU Receiver** nhờ bỏ giải nén trọn 50% chunk `CodecRaw` (còn ở đoạn nhỏ `1–10 MiB`, thời gian bắt tay PAKE cố định lấn át nên chưa phân tách rõ).
 
 ### 2.3. Trade-off
 
