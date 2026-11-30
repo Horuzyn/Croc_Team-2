@@ -643,6 +643,35 @@ class SchScalingTest(unittest.TestCase):
                 self.assertTrue(png.is_file())
                 self.assertGreater(png.stat().st_size, 5000)
 
+    def test_run_one_uses_valid_run_transfer_kwargs(self):
+        captured = {}
+
+        def fake_run_transfer(run_dir, **kwargs):
+            captured["kwargs"] = kwargs
+            return {"status": "ok", "seconds": 0.1, "mib_per_s": 10.0}
+
+        with (
+            mock.patch.object(bench, "free_ports", return_value=[9009, 9010, 9011, 9012, 9013]),
+            mock.patch.object(bench, "run_transfer", fake_run_transfer),
+        ):
+            res, mpath = bench_sch_scaling._run_one(
+                {"name": "dynamic", "path": Path("new"), "global": ["--sched", "dynamic"]},
+                base={"path": Path("base")},
+                source_path=Path("x.bin"),
+                digest="0" * 64,
+                rate="32k",
+                rate_bytes=32768,
+                throttle="flag",
+                run_dir=Path("out/r1"),
+                timeout=60,
+                with_metrics=True,
+            )
+        self.assertEqual(res["status"], "ok")
+        self.assertNotIn("metrics_out", captured["kwargs"])
+        self.assertIn("--metrics-out", captured["kwargs"]["sender_global_args"])
+        self.assertIn("--debug-throttle-worker", captured["kwargs"]["sender_global_args"])
+        self.assertEqual(mpath, Path("out/r1/metrics.jsonl"))
+
 
 if __name__ == "__main__":
     unittest.main()

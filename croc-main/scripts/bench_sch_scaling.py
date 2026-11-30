@@ -241,9 +241,12 @@ def parse_args(argv=None):
 def _run_one(profile, *, base, source_path, digest, rate, rate_bytes, throttle, run_dir, timeout, with_metrics=False):
     ports = bench.free_ports(5)
     global_args = list(profile["global"])
+    sender_args = []
     if throttle == "flag" and profile["name"] != "base":
-        global_args += ["--debug-throttle-worker", f"{sch_bench.THROTTLED_WORKER}:{rate}"]
+        sender_args += ["--debug-throttle-worker", f"{sch_bench.THROTTLED_WORKER}:{rate}"]
     metrics_path = (run_dir / "metrics.jsonl") if with_metrics else None
+    if metrics_path is not None:
+        sender_args += ["--metrics-out", str(metrics_path)]
 
     def invoke():
         return bench.run_transfer(
@@ -253,7 +256,7 @@ def _run_one(profile, *, base, source_path, digest, rate, rate_bytes, throttle, 
             source=source_path,
             expected_sha256=digest,
             global_args=global_args,
-            metrics_out=metrics_path,
+            sender_global_args=sender_args,
             timeout=timeout,
             ports=ports,
         )
@@ -281,8 +284,11 @@ def run(args):
     if new_info["sha256"] == base["sha256"]:
         raise bench.BenchError("--new giống hệt --base")
 
-    if "stream_stat" not in bench.probe_events(args.new, args.base, ["--sched", "dynamic"]):
-        raise bench.BenchError("binary --new không phát sự kiện stream_stat")
+    needed = ["--sched", "--metrics-out"]
+    if args.throttle == "flag":
+        needed.append("--debug-throttle-worker")
+    if absent := bench.missing_flags(args.new, needed):
+        raise bench.BenchError(f"binary --new thiếu cờ {', '.join(absent)}")
 
     profiles = [
         {"name": "base", **base, "global": []},
