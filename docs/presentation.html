@@ -1,0 +1,1723 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Croc_Team-2 — Nâng cấp Giao thức Truyền dữ liệu croc v11.6.6</title>
+<style>
+  :root {
+    /* Palette trực tiếp từ logo croc (GitHub): Xanh lá cá sấu, Xanh sông, Vàng chim, Kem cát, Viền mực đậm */
+    --bg-outer: #0d1f16;
+    --canvas: #fffdf7;
+    --surface: #ffffff;
+    --surface-tint: #f4faee;
+    --surface-sky: #eef9ff;
+    --surface-sun: #fffbeb;
+    --ink: #0f172a;
+    --muted: #475569;
+    --croc: #6ab529;
+    --croc-dark: #255a1f;
+    --croc-deep: #12331b;
+    --sky: #2bb7f6;
+    --sky-dark: #0369a1;
+    --sun: #facc15;
+    --sun-dark: #a16207;
+    --coral: #e85d22;
+    --border: #1e293b;
+    --border-soft: #d5e2d0;
+    --shadow-card: 4px 4px 0 rgba(18, 51, 27, 0.14);
+    --shadow-pop: 5px 5px 0 rgba(18, 51, 27, 0.22);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: "Segoe UI", "Inter", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    background: radial-gradient(circle at 20% 20%, #163726 0%, #0a1711 72%);
+    color: var(--ink);
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+
+  /* Floating Top HUD */
+  .topbar {
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(13, 31, 22, 0.88);
+    backdrop-filter: blur(10px);
+    border: 1.5px solid rgba(118, 184, 42, 0.45);
+    border-radius: 999px;
+    padding: 5px 14px;
+    color: #ecfdf5;
+    font-size: 12.5px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+  }
+
+  .topbar img { width: 20px; height: 20px; border-radius: 4px; }
+
+  .topbar button {
+    background: rgba(255, 255, 255, 0.09);
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .topbar button:hover { background: var(--croc); color: #0b1f0d; border-color: var(--croc); }
+  .topbar button.active { background: var(--sun); color: #0f172a; border-color: var(--sun); }
+  .topbar .sep { width: 1px; height: 15px; background: rgba(255, 255, 255, 0.18); }
+  .topbar .counter { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 58px; text-align: center; color: #bbf7d0; }
+
+  /* 16:9 Stage */
+  .stage-wrap {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 50px 18px 20px;
+  }
+
+  .stage {
+    width: 1280px;
+    height: 720px;
+    position: relative;
+    transform-origin: center center;
+    border-radius: 18px;
+    overflow: hidden;
+    background: var(--canvas);
+    border: 2.5px solid rgba(118, 184, 42, 0.5);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: 30px 42px 32px;
+    display: none;
+    flex-direction: column;
+    background: var(--canvas);
+    animation: slideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .slide.active { display: flex; }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .progress-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 5px;
+    background: linear-gradient(90deg, var(--croc), var(--sky), var(--sun));
+    transition: width 0.28s ease;
+    z-index: 15;
+  }
+
+  /* Slide Header */
+  .slide-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--border-soft);
+    gap: 14px;
+  }
+
+  .head-left { display: flex; align-items: center; gap: 12px; }
+  .head-logo { width: 34px; height: 34px; object-fit: contain; flex-shrink: 0; }
+
+  .kicker {
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--croc-dark);
+    margin-bottom: 2px;
+  }
+
+  .kicker.sky { color: var(--sky-dark); }
+  .kicker.coral { color: var(--coral); }
+  .kicker.muted { color: var(--muted); }
+
+  h2 {
+    font-size: 26px;
+    font-weight: 800;
+    color: var(--croc-deep);
+    line-height: 1.15;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 6px 13px;
+    border-radius: 999px;
+    background: var(--surface-tint);
+    border: 1.8px solid var(--croc);
+    color: var(--croc-deep);
+    white-space: nowrap;
+  }
+
+  .pill.sky { background: var(--surface-sky); border-color: var(--sky); color: var(--sky-dark); }
+  .pill.sun { background: var(--surface-sun); border-color: #eab308; color: var(--sun-dark); }
+  .pill.draft { background: #f8fafc; border: 1.8px dashed #94a3b8; color: var(--muted); }
+
+  code {
+    font-family: "Consolas", "JetBrains Mono", monospace;
+    font-size: 0.88em;
+    font-weight: 700;
+    background: #eef5e9;
+    color: var(--croc-deep);
+    padding: 1px 6px;
+    border-radius: 5px;
+    border: 1px solid #cce3be;
+  }
+
+  .slide-foot {
+    margin-top: auto;
+    padding-top: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  /* ==================== SLIDE 1: COVER ==================== */
+  .cover {
+    background: linear-gradient(155deg, #f5fbe9 0%, #fffdf7 46%, #e7f7ff 100%);
+    padding: 36px 46px 34px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .cover-wave {
+    position: absolute;
+    bottom: -14px;
+    left: 0;
+    width: 100%;
+    height: 118px;
+    pointer-events: none;
+    opacity: 0.24;
+  }
+
+  .cover-main {
+    display: grid;
+    grid-template-columns: 1.15fr 0.95fr;
+    gap: 28px;
+    align-items: center;
+    flex: 1;
+    position: relative;
+    z-index: 2;
+  }
+
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+
+  .brand-row img {
+    width: 64px;
+    height: 64px;
+    background: #fff;
+    border: 2.5px solid var(--border);
+    border-radius: 16px;
+    padding: 5px;
+    box-shadow: 4px 4px 0 var(--croc);
+  }
+
+  .brand-tag {
+    display: inline-block;
+    background: var(--croc-deep);
+    color: var(--sun);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 4px;
+  }
+
+  .cover h1 {
+    font-size: 38px;
+    font-weight: 900;
+    line-height: 1.14;
+    color: var(--croc-deep);
+    margin-bottom: 10px;
+  }
+
+  .cover h1 span {
+    background: linear-gradient(180deg, transparent 58%, rgba(118, 184, 42, 0.35) 58%);
+    padding: 0 3px;
+  }
+
+  .cover .lead {
+    font-size: 16px;
+    color: var(--muted);
+    line-height: 1.45;
+    margin-bottom: 18px;
+    max-width: 590px;
+  }
+
+  .team-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 11px;
+  }
+
+  .member {
+    background: #ffffff;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 13px;
+    box-shadow: 3px 3px 0 rgba(18, 51, 27, 0.16);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .member:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 var(--croc); }
+  .member.leader { background: #f3fae9; border-color: var(--croc-dark); }
+
+  .member .m-name { font-size: 15px; font-weight: 800; color: var(--croc-deep); }
+  .member .m-role { font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 1px; }
+
+  .m-badge {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    white-space: nowrap;
+  }
+
+  .m-badge.leader { background: var(--sun); color: #0f172a; }
+  .m-badge.goat { background: var(--surface-sky); color: var(--sky-dark); border-color: var(--sky); }
+
+  /* Interactive 2-Layer Visual on Slide 1 */
+  .stack-box {
+    background: #ffffff;
+    border: 2.5px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 7px 7px 0 var(--croc);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .stack-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--croc-deep);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .layer-card {
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+  }
+
+  .layer-card.l7 { background: #f4faee; }
+  .layer-card.l4 { background: #eef9ff; }
+  .layer-card.lit { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--border); }
+
+  .layer-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .layer-tag {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--croc-deep);
+    color: #fff;
+  }
+
+  .layer-card.l4 .layer-tag { background: var(--sky-dark); }
+  .layer-name { font-size: 15px; font-weight: 800; color: var(--ink); }
+
+  .layer-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .mini-chip {
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1.5px solid var(--border);
+  }
+
+  /* ==================== SLIDE 2: PAIN POINTS VISUAL ==================== */
+  .pain-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; flex: 1; min-height: 0; }
+
+  .pain-card {
+    background: #ffffff;
+    border: 2.2px solid var(--border);
+    border-radius: 15px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+
+  .pain-card:hover, .pain-card.selected {
+    transform: translate(-3px, -3px);
+    box-shadow: 6px 6px 0 var(--croc);
+    border-color: var(--croc-deep);
+  }
+
+  .pain-art {
+    width: 100%;
+    height: 195px;
+    border-radius: 10px;
+    border: 1.5px solid #e2e8f0;
+    background: #fbfdf9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .pain-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .pain-num {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: 2px solid var(--border);
+    background: var(--sun);
+    color: var(--ink);
+    font-weight: 900;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .pain-title { font-size: 17px; font-weight: 800; color: var(--croc-deep); }
+
+  .pain-points {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .pain-points li {
+    font-size: 13.8px;
+    font-weight: 600;
+    color: var(--ink);
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    line-height: 1.35;
+  }
+
+  .pain-points .dot { color: var(--coral); font-weight: 900; }
+
+  .pain-impact {
+    margin-top: auto;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: #fff2ec;
+    border: 1.5px solid #fdba74;
+    font-size: 12.8px;
+    font-weight: 800;
+    color: #9a3412;
+    text-align: center;
+  }
+
+  .interactive-bar {
+    margin-top: 14px;
+    background: var(--croc-deep);
+    color: #f0fdf4;
+    border-radius: 12px;
+    padding: 11px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .interactive-bar .hint {
+    font-size: 11.5px;
+    color: var(--sun);
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+  }
+
+  /* ==================== SLIDE 3: INTERACTIVE PIPELINE ==================== */
+  .pipe-controls { display: flex; gap: 10px; margin-bottom: 14px; align-items: center; }
+
+  .toggle-btn {
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 2px solid var(--border);
+    background: #fff;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--ink);
+    cursor: pointer;
+    box-shadow: 2px 2px 0 rgba(15, 23, 42, 0.15);
+    transition: all 0.15s ease;
+  }
+
+  .toggle-btn.active { background: var(--croc); color: #0b1f0d; box-shadow: 3px 3px 0 var(--border); }
+  .toggle-btn.sky.active { background: var(--sky); color: #082f49; }
+
+  .pipe-track {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .pipe-node {
+    background: #fff;
+    border: 2.2px solid var(--border);
+    border-radius: 13px;
+    padding: 14px 12px;
+    cursor: pointer;
+    box-shadow: var(--shadow-card);
+    transition: all 0.2s ease;
+    text-align: center;
+  }
+
+  .pipe-node:hover, .pipe-node.selected {
+    transform: translateY(-3px);
+    box-shadow: 5px 6px 0 var(--croc);
+    background: var(--surface-tint);
+  }
+
+  .pipe-node.dimmed { opacity: 0.35; filter: grayscale(0.9); border-style: dashed; }
+  .pipe-node .p-ico { font-size: 26px; margin-bottom: 6px; }
+  .pipe-node .p-tag { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; }
+  .pipe-node .p-name { font-size: 15.5px; font-weight: 800; color: var(--croc-deep); margin: 3px 0; }
+  .pipe-node .p-mini { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+  .inspector-panel {
+    flex: 1;
+    background: #ffffff;
+    border: 2.2px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 22px;
+    box-shadow: var(--shadow-card);
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 18px;
+    align-items: center;
+  }
+
+  /* ==================== SLIDE 4: CMP INTERACTIVE SIMULATOR ==================== */
+  .cmp-sol-grid { display: grid; grid-template-columns: 0.92fr 1.28fr; gap: 18px; flex: 1; min-height: 0; }
+
+  .box {
+    background: #ffffff;
+    border: 2px solid var(--border);
+    border-radius: 14px;
+    padding: 15px 18px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .box.tint { background: var(--surface-tint); }
+  .box.sky { background: var(--surface-sky); }
+  .box.sun { background: var(--surface-sun); }
+  .box.placeholder { border: 2.5px dashed #94a3b8; background: #f8fafc; box-shadow: none; align-items: center; justify-content: center; text-align: center; }
+
+  .box-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--croc-deep);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .file-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .f-chip {
+    font-size: 12.2px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: #fff;
+  }
+  .f-chip.add { background: #ecfccb; border-color: var(--croc-dark); }
+  .f-chip.mod { background: #fef3c7; border-color: #d97706; }
+
+  .sim-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .sim-btn {
+    padding: 7px 12px;
+    border-radius: 10px;
+    border: 2px solid var(--border);
+    background: #fff;
+    font-size: 12.8px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .sim-btn.active { background: var(--croc); color: #0c1f0e; box-shadow: 3px 3px 0 var(--border); }
+
+  .sim-stage {
+    flex: 1;
+    background: #fafdf7;
+    border: 1.8px solid var(--border-soft);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .sim-gates {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+
+  .gate {
+    background: #fff;
+    border: 2px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 10px;
+    text-align: center;
+    transition: all 0.25s ease;
+  }
+
+  .gate.active-go { border-color: var(--croc-dark); background: #ecfccb; box-shadow: 3px 3px 0 var(--croc); }
+  .gate.active-skip { border-color: var(--coral); background: #ffedd5; box-shadow: 3px 3px 0 var(--coral); }
+  .gate.active-sky { border-color: var(--sky-dark); background: #e0f2fe; box-shadow: 3px 3px 0 var(--sky); }
+  .gate .g-k { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; }
+  .gate .g-v { font-size: 15px; font-weight: 900; color: var(--ink); margin: 4px 0; }
+  .gate .g-d { font-size: 12px; font-weight: 600; color: var(--muted); }
+
+  .sim-output {
+    background: var(--croc-deep);
+    color: #fff;
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+
+  /* ==================== CHARTS & KPI STRIPS ==================== */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; flex: 1; min-height: 0; }
+
+  .chart-card {
+    background: #fcfcfb;
+    border: 2px solid var(--border);
+    border-radius: 14px;
+    padding: 10px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    cursor: zoom-in;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .chart-card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--sky); }
+  .chart-card img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .chart-cap { font-size: 11.5px; font-weight: 700; color: var(--muted); margin-top: 5px; }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-top: 12px;
+  }
+
+  .kpi {
+    background: #fff;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 9px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 3px 3px 0 rgba(18, 51, 27, 0.12);
+  }
+
+  .kpi .k-lbl { font-size: 12.5px; font-weight: 800; color: var(--muted); }
+  .kpi .k-val { font-size: 22px; font-weight: 900; color: var(--croc-deep); }
+  .kpi .k-sub { font-size: 12px; font-weight: 700; color: var(--sky-dark); }
+
+  .insight-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 10px; }
+  .ins-card {
+    background: #fff;
+    border: 2px solid var(--border);
+    border-radius: 11px;
+    padding: 9px 12px;
+    font-size: 12.8px;
+    line-height: 1.38;
+    font-weight: 600;
+  }
+  .ins-card strong { color: var(--croc-deep); display: block; margin-bottom: 2px; font-size: 13px; }
+
+  /* Compact table */
+  table.mini-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    background: #fff;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  table.mini-tbl th { background: var(--croc-deep); color: #fff; padding: 6px 10px; text-align: left; }
+  table.mini-tbl td { padding: 6px 10px; border-top: 1px solid #e2e8f0; font-weight: 600; }
+  table.mini-tbl tr:nth-child(even) td { background: #f7fbf3; }
+
+  /* View switcher on Slide 6 */
+  .view-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .view-pane { display: none; flex: 1; min-height: 0; }
+  .view-pane.active { display: flex; gap: 14px; }
+
+  /* Lightbox, Notes, Overview */
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 23, 17, 0.90);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 28px;
+    cursor: zoom-out;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 95vw; max-height: 92vh; border-radius: 10px; background: #fcfcfb; padding: 8px; border: 3px solid var(--croc); }
+
+  .notes-drawer {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(940px, 92vw);
+    background: rgba(13, 31, 22, 0.95);
+    color: #ecfdf5;
+    border: 1.5px solid var(--croc);
+    border-radius: 12px;
+    padding: 12px 18px;
+    font-size: 13.5px;
+    line-height: 1.45;
+    display: none;
+    z-index: 60;
+  }
+  .notes-drawer.open { display: block; }
+  .notes-label { font-size: 11px; font-weight: 800; color: var(--sun); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
+
+  .overview {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 23, 17, 0.96);
+    z-index: 80;
+    display: none;
+    padding: 60px 36px 28px;
+    overflow-y: auto;
+  }
+  .overview.open { display: block; }
+  .overview-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; max-width: 1260px; margin: 0 auto; }
+  .ov-item {
+    background: #163022;
+    border: 1.5px solid rgba(118, 184, 42, 0.35);
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: #f8fafc;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .ov-item:hover, .ov-item.current { border-color: var(--sun); background: #1e422e; transform: translateY(-2px); }
+  .ov-n { font-size: 11px; font-weight: 800; color: var(--sun); text-transform: uppercase; }
+  .ov-t { font-size: 14px; font-weight: 700; margin-top: 4px; line-height: 1.3; }
+
+  /* SVG packet pulse animation */
+  @keyframes flowRight {
+    0% { transform: translateX(0); opacity: 0.15; }
+    20% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { transform: translateX(185px); opacity: 0.1; }
+  }
+  @keyframes slowStuck {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(26px); }
+  }
+  @keyframes blinkWarn {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+  .pkt-fast { animation: flowRight 1.7s linear infinite; }
+  .pkt-fast-2 { animation: flowRight 1.7s linear 0.55s infinite; }
+  .pkt-slow { animation: slowStuck 2.4s ease-in-out infinite; }
+  .warn-pulse { animation: blinkWarn 1.3s ease-in-out infinite; }
+
+  @media print {
+    body { background: #fff; height: auto; overflow: visible; }
+    .topbar, .notes-drawer, .overview, .lightbox { display: none !important; }
+    .stage-wrap { padding: 0; height: auto; display: block; }
+    .stage { width: 100%; height: auto; transform: none !important; box-shadow: none; border: none; }
+    .slide { position: relative; display: flex !important; width: 1280px; height: 720px; page-break-after: always; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <img src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+  <button id="btnPrev">← Trước</button>
+  <span class="counter" id="slideCounter">01 / 13</span>
+  <button id="btnNext">Sau →</button>
+  <span class="sep"></span>
+  <button id="btnGrid">Tổng quan (G)</button>
+  <button id="btnNotes">Lời dẫn (N)</button>
+  <button id="btnFull">Full (F)</button>
+</div>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage">
+
+    <!-- ==================== SLIDE 1: COVER ==================== -->
+    <section class="slide cover active" data-title="Trang bìa — Croc_Team-2" data-note="Giới thiệu nhóm 2 và nhấn mạnh trực quan ngay trên hình bên phải: chúng ta nâng cấp trực tiếp trên 2 tầng — Tầng Ứng dụng L7 (CMP + MRK) và Tầng Giao vận L4 (Multi-TCP SCH).">
+      <div class="cover-main">
+        <div>
+          <div class="brand-row">
+            <img src="../croc-main/web/public/branding/croc-logo-256.png" alt="Croc Logo">
+            <div>
+              <div class="brand-tag">CROC_TEAM-2 · LẬP TRÌNH MẠNG</div>
+              <div style="font-size: 13px; font-weight: 700; color: var(--muted);">Fork từ <code>croc v11.6.6</code> · Tương thích ngược 100%</div>
+            </div>
+          </div>
+
+          <h1>Nâng cấp <span>Giao thức Truyền dữ liệu</span> <code>croc</code></h1>
+          <p class="lead">Tối ưu trực diện <strong>3 điểm nghẽn cốt lõi</strong> về băng thông, đa luồng TCP và độ tin cậy khi khôi phục truyền tải.</p>
+
+          <div class="team-grid">
+            <div class="member leader">
+              <div>
+                <div class="m-name">Nguyễn Tiến Nam</div>
+                <div class="m-role">CMP · Nén thích ứng chunk</div>
+              </div>
+              <span class="m-badge leader">Leader</span>
+            </div>
+            <div class="member">
+              <div>
+                <div class="m-name">Lương Hiển Long</div>
+                <div class="m-role">MRK · Merkle Resume</div>
+              </div>
+              <span class="m-badge goat">Phó GOAT</span>
+            </div>
+            <div class="member">
+              <div>
+                <div class="m-name">Lê Bá Sơn</div>
+                <div class="m-role">SCH · Lập lịch Work-Steal</div>
+              </div>
+              <span class="m-badge goat">Phó GOAT</span>
+            </div>
+            <div class="member">
+              <div>
+                <div class="m-name">Lê Thành Đức</div>
+                <div class="m-role">INT · Tích hợp &amp; Lab</div>
+              </div>
+              <span class="m-badge goat">Phó GOAT</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hình họa tương tác 2 Tầng nâng cấp -->
+        <div class="stack-box">
+          <div class="stack-title">
+            <span>2 Tầng Giao thức được Nâng cấp</span>
+            <span style="font-size: 11px; color: var(--muted);">Click vào từng tầng</span>
+          </div>
+
+          <div class="layer-card l7 lit" id="l7Card">
+            <div class="layer-head">
+              <span class="layer-name">Tầng Ứng dụng (Application · L7)</span>
+              <span class="layer-tag">DATA &amp; INTEGRITY</span>
+            </div>
+            <svg viewBox="0 0 420 72" width="100%" height="68">
+              <rect x="4" y="10" width="122" height="50" rx="10" fill="#ffffff" stroke="#12331b" stroke-width="2"/>
+              <text x="65" y="32" text-anchor="middle" font-size="12" font-weight="800" fill="#12331b">CMP · 32 KiB</text>
+              <text x="65" y="49" text-anchor="middle" font-size="10.5" font-weight="700" fill="#255a1f">Entropy + Level</text>
+
+              <line x1="128" y1="35" x2="156" y2="35" stroke="#6ab529" stroke-width="3" stroke-dasharray="5 3"/>
+              <polygon points="155,29 165,35 155,41" fill="#6ab529"/>
+
+              <rect x="166" y="10" width="102" height="50" rx="10" fill="#fffbeb" stroke="#12331b" stroke-width="2"/>
+              <text x="217" y="32" text-anchor="middle" font-size="12" font-weight="800" fill="#12331b">AEAD GCM</text>
+              <text x="217" y="49" text-anchor="middle" font-size="10.5" font-weight="700" fill="#a16207">Mã hóa PAKE</text>
+
+              <line x1="270" y1="35" x2="298" y2="35" stroke="#6ab529" stroke-width="3" stroke-dasharray="5 3"/>
+              <polygon points="297,29 307,35 297,41" fill="#6ab529"/>
+
+              <rect x="308" y="10" width="108" height="50" rx="10" fill="#ffffff" stroke="#12331b" stroke-width="2"/>
+              <text x="362" y="32" text-anchor="middle" font-size="12" font-weight="800" fill="#12331b">MRK · Tree</text>
+              <text x="362" y="49" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0369a1">SHA-256 Lá</text>
+            </svg>
+            <div class="layer-chips">
+              <span class="mini-chip">🗜️ Nén thích ứng (CMP)</span>
+              <span class="mini-chip">🛡️ Sửa chunk Merkle (MRK)</span>
+            </div>
+          </div>
+
+          <div style="text-align: center; font-size: 12px; font-weight: 800; color: var(--croc-dark);">⇅ Truyền tải &amp; Phản hồi độ trễ <code>t_net_send</code> / <code>ReenqueueRanges</code> ⇅</div>
+
+          <div class="layer-card l4" id="l4Card">
+            <div class="layer-head">
+              <span class="layer-name">Tầng Giao vận (Transport · L4)</span>
+              <span class="layer-tag">MULTI-TCP POOL</span>
+            </div>
+            <svg viewBox="0 0 420 74" width="100%" height="70">
+              <text x="8" y="19" font-size="10.5" font-weight="800" fill="#0369a1">TCP #1</text>
+              <line x1="60" y1="15" x2="310" y2="15" stroke="#bae6fd" stroke-width="6" stroke-linecap="round"/>
+              <rect class="pkt-fast" x="62" y="9" width="24" height="12" rx="4" fill="#2bb7f6" stroke="#0f172a" stroke-width="1.5"/>
+
+              <text x="8" y="42" font-size="10.5" font-weight="800" fill="#0369a1">TCP #2</text>
+              <line x1="60" y1="38" x2="310" y2="38" stroke="#bae6fd" stroke-width="6" stroke-linecap="round"/>
+              <rect class="pkt-fast-2" x="62" y="32" width="24" height="12" rx="4" fill="#6ab529" stroke="#0f172a" stroke-width="1.5"/>
+
+              <text x="8" y="65" font-size="10.5" font-weight="800" fill="#e85d22">TCP #0</text>
+              <line x1="60" y1="61" x2="310" y2="61" stroke="#fed7aa" stroke-width="6" stroke-linecap="round"/>
+              <rect class="pkt-slow" x="80" y="55" width="24" height="12" rx="4" fill="#facc15" stroke="#0f172a" stroke-width="1.5"/>
+
+              <rect x="322" y="12" width="92" height="52" rx="10" fill="#ffffff" stroke="#0369a1" stroke-width="2"/>
+              <text x="368" y="34" text-anchor="middle" font-size="11.5" font-weight="800" fill="#0369a1">SCH Steal</text>
+              <text x="368" y="51" text-anchor="middle" font-size="10.5" font-weight="700" fill="#475569">Cứu luồng chậm</text>
+            </svg>
+            <div class="layer-chips">
+              <span class="mini-chip">⚡ EWMA StreamTracker (SCH)</span>
+              <span class="mini-chip">🔄 Work-Stealing đa luồng</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <svg class="cover-wave" viewBox="0 0 1280 120" preserveAspectRatio="none">
+        <path d="M0,65 C220,120 420,10 640,65 C860,120 1060,20 1280,65 L1280,120 L0,120 Z" fill="#2bb7f6"/>
+        <path d="M0,88 C260,35 540,125 840,70 C1040,35 1160,95 1280,82 L1280,120 L0,120 Z" fill="#6ab529"/>
+      </svg>
+    </section>
+
+    <!-- ==================== SLIDE 2: 3 PAIN POINTS (VISUAL FIRST) ==================== -->
+    <section class="slide" data-title="3 Pain-Points cốt lõi của croc" data-note="Bấm lần lượt vào từng thẻ Pain-Point để chiếu thanh giải pháp phía dưới. Chữ tối giản để người nghe nhìn hình họa hiểu ngay trong 3 giây.">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker coral">Vấn đề thực tế trong croc v11.6.6</div>
+            <h2>3 Điểm nghẽn làm Chậm tốc độ &amp; Lãng phí Tài nguyên</h2>
+          </div>
+        </div>
+        <span class="pill sun">👆 Click từng thẻ để xem hướng giải quyết</span>
+      </div>
+
+      <div class="pain-grid">
+        <!-- Pain 1: CMP -->
+        <div class="pain-card selected" data-fix="CMP (Nam): Chuyển sang nén theo từng chunk 32 KiB — đo entropy bỏ qua ZIP/Random, tự nâng bậc nén khi WAN nghẽn.">
+          <div class="pain-art">
+            <svg viewBox="0 0 340 175" width="100%" height="100%">
+              <text x="170" y="20" text-anchor="middle" font-size="11.5" font-weight="800" fill="#475569">File hỗn hợp đi qua quyết định 1 lần (256 KiB)</text>
+              <rect x="20" y="38" width="66" height="44" rx="8" fill="#dbeafe" stroke="#1e293b" stroke-width="2"/>
+              <text x="53" y="64" text-anchor="middle" font-size="12" font-weight="800" fill="#1e3a8a">TEXT</text>
+
+              <rect x="92" y="38" width="66" height="44" rx="8" fill="#fef3c7" stroke="#1e293b" stroke-width="2"/>
+              <text x="125" y="64" text-anchor="middle" font-size="12" font-weight="800" fill="#92400e">ZIP</text>
+
+              <rect x="164" y="38" width="66" height="44" rx="8" fill="#dbeafe" stroke="#1e293b" stroke-width="2"/>
+              <text x="197" y="64" text-anchor="middle" font-size="12" font-weight="800" fill="#1e3a8a">LOG</text>
+
+              <rect x="236" y="38" width="84" height="44" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+              <text x="278" y="64" text-anchor="middle" font-size="12" font-weight="800" fill="#991b1b">RANDOM</text>
+
+              <path d="M20,96 L320,96" stroke="#e85d22" stroke-width="3" stroke-dasharray="6 4"/>
+              <rect x="75" y="106" width="190" height="30" rx="8" fill="#ffedd5" stroke="#e85d22" stroke-width="2"/>
+              <text x="170" y="125" text-anchor="middle" font-size="12" font-weight="800" fill="#9a3412">Ép chung 1 mức HuffmanOnly</text>
+
+              <text class="warn-pulse" x="170" y="158" text-anchor="middle" font-size="12" font-weight="800" fill="#dc2626">🔥 Đốt CPU ở ZIP/Random · Nén yếu trên WAN</text>
+            </svg>
+          </div>
+          <div class="pain-head">
+            <span class="pain-num">1</span>
+            <div class="pain-title">Nén "mù" theo cả file</div>
+          </div>
+          <ul class="pain-points">
+            <li><span class="dot">✕</span> Chỉ lấy mẫu <code>256 KiB</code> đầu cho toàn file</li>
+            <li><span class="dot">✕</span> Khóa cứng <code>HuffmanOnly</code>, không biết mạng nghẽn</li>
+          </ul>
+          <div class="pain-impact">Tốn CPU vô ích · Lãng phí băng thông WAN</div>
+        </div>
+
+        <!-- Pain 2: SCH -->
+        <div class="pain-card" data-fix="SCH (Sơn): Đo tốc độ EWMA từng luồng TCP + Work-Stealing cướp chunk kẹt quá 3× median, xóa nghẽn đuôi cuối phiên.">
+          <div class="pain-art">
+            <svg viewBox="0 0 340 175" width="100%" height="100%">
+              <text x="170" y="20" text-anchor="middle" font-size="11.5" font-weight="800" fill="#475569">4 Luồng TCP — 1 Luồng nghẽn giữ chunk cuối</text>
+              <rect x="24" y="34" width="220" height="16" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+              <text x="255" y="46" font-size="11.5" font-weight="800" fill="#15803d">Xong ✓</text>
+
+              <rect x="24" y="58" width="220" height="16" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+              <text x="255" y="70" font-size="11.5" font-weight="800" fill="#15803d">Xong ✓</text>
+
+              <rect x="24" y="82" width="220" height="16" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+              <text x="255" y="94" font-size="11.5" font-weight="800" fill="#15803d">Xong ✓</text>
+
+              <rect x="24" y="110" width="220" height="20" rx="9" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+              <rect class="pkt-slow" x="38" y="113" width="44" height="14" rx="5" fill="#facc15" stroke="#0f172a" stroke-width="1.5"/>
+              <text class="warn-pulse" x="254" y="124" font-size="11.5" font-weight="900" fill="#dc2626">KẸT ⏳</text>
+
+              <text x="170" y="156" text-anchor="middle" font-size="12" font-weight="800" fill="#991b1b">3 luồng nhanh đứng rỗi chờ 1 luồng chậm!</text>
+            </svg>
+          </div>
+          <div class="pain-head">
+            <span class="pain-num" style="background: var(--sky);">2</span>
+            <div class="pain-title">Nghẽn đuôi đa luồng TCP</div>
+          </div>
+          <ul class="pain-points">
+            <li><span class="dot">✕</span> Không đo tốc độ thực tế từng luồng</li>
+            <li><span class="dot">✕</span> Không cướp lại chunk đang kẹt ở luồng chậm</li>
+          </ul>
+          <div class="pain-impact">Tail Latency kéo dài toàn bộ phiên truyền</div>
+        </div>
+
+        <!-- Pain 3: MRK -->
+        <div class="pain-card" data-fix="MRK (Long): Dựng cây Merkle SHA-256 cho từng lá 32 KiB — phát hiện và chỉ xin gửi lại đúng chunk bị hỏng.">
+          <div class="pain-art">
+            <svg viewBox="0 0 340 175" width="100%" height="100%">
+              <text x="170" y="20" text-anchor="middle" font-size="11.5" font-weight="800" fill="#475569">Resume ở 50% khi có 1 chunk bị hỏng trên đĩa</text>
+              <rect x="24" y="42" width="146" height="34" rx="6" fill="#bbf7d0" stroke="#15803d" stroke-width="2"/>
+              <rect class="warn-pulse" x="95" y="42" width="18" height="34" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.8"/>
+              <rect x="170" y="42" width="146" height="34" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="2" stroke-dasharray="5 3"/>
+
+              <text x="104" y="92" text-anchor="middle" font-size="11" font-weight="800" fill="#dc2626">▲ 1 chunk hỏng</text>
+              <text x="243" y="63" text-anchor="middle" font-size="11.5" font-weight="800" fill="#475569">Tải tiếp 50%...</text>
+
+              <path d="M312,84 C312,135 28,135 28,84" fill="none" stroke="#dc2626" stroke-width="2.6" stroke-dasharray="6 3"/>
+              <polygon points="22,88 28,77 34,88" fill="#dc2626"/>
+              <rect x="82" y="114" width="176" height="24" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="1.8"/>
+              <text x="170" y="130" text-anchor="middle" font-size="11.5" font-weight="900" fill="#991b1b">Cuối file sai Hash → Gửi lại 100%!</text>
+              <text x="170" y="158" text-anchor="middle" font-size="11.5" font-weight="800" fill="#475569">Tổng phải gửi: ~149% dung lượng file</text>
+            </svg>
+          </div>
+          <div class="pain-head">
+            <span class="pain-num" style="background: var(--croc); color: #fff;">3</span>
+            <div class="pain-title">Resume mù toàn vẹn</div>
+          </div>
+          <ul class="pain-points">
+            <li><span class="dot">✕</span> Resume chỉ quét chunk toàn byte <code>0x00</code></li>
+            <li><span class="dot">✕</span> Chỉ kiểm hash 1 lần ở tận cuối file</li>
+          </ul>
+          <div class="pain-impact">Hỏng 1 chunk (32 KiB) → Truyền lại cả 800 MiB</div>
+        </div>
+      </div>
+
+      <div class="interactive-bar">
+        <span class="hint">💡 Giải pháp nhóm</span>
+        <span id="painFixText" style="flex: 1;">CMP (Nam): Chuyển sang nén theo từng chunk 32 KiB — đo entropy bỏ qua ZIP/Random, tự nâng bậc nén khi WAN nghẽn.</span>
+      </div>
+      <div class="slide-foot"><span>Croc_Team-2 · Đi thẳng vào vấn đề cần giải quyết</span><span>Slide 2 / 13</span></div>
+    </section>
+
+    <!-- ==================== SLIDE 3: INTERACTIVE ARCHITECTURE ==================== -->
+    <section class="slide" data-title="Kiến trúc Tích hợp & Tương thích ngược" data-note="Bấm nút 'Mô phỏng Peer croc-base' để chứng minh 3 nâng cấp tự động fallback mượt mà, không phá vỡ client cũ.">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker">Kiến trúc Tích hợp · INT (Đức)</div>
+            <h2>Đường ống Dữ liệu Thống nhất &amp; Thương lượng Tương thích ngược</h2>
+          </div>
+        </div>
+        <div class="pipe-controls" style="margin: 0;">
+          <button class="toggle-btn active" id="modeNew">🐊 Peer: croc-upgraded</button>
+          <button class="toggle-btn sky" id="modeBase">📦 Mô phỏng Peer: croc-base</button>
+        </div>
+      </div>
+
+      <div class="pipe-track" id="pipeTrack">
+        <div class="pipe-node selected" data-stage="0">
+          <div class="p-ico">🤝</div>
+          <div class="p-tag">Bước 1 · Handshake</div>
+          <div class="p-name">PAKE Negotiate</div>
+          <div class="p-mini">Trao đổi 3 Feature Flags</div>
+        </div>
+        <div class="pipe-node" data-stage="1">
+          <div class="p-ico">🔐</div>
+          <div class="p-tag">Bước 2 · Bảo mật</div>
+          <div class="p-name">Decrypt AEAD</div>
+          <div class="p-mini">AES-256-GCM 128-bit</div>
+        </div>
+        <div class="pipe-node upgrade-node" data-stage="2">
+          <div class="p-ico">⚡</div>
+          <div class="p-tag">Bước 3 · SCH</div>
+          <div class="p-name">Idempotent Filter</div>
+          <div class="p-mini">Chống ghi đúp Work-Steal</div>
+        </div>
+        <div class="pipe-node upgrade-node" data-stage="3">
+          <div class="p-ico">🗜️</div>
+          <div class="p-tag">Bước 4 · CMP</div>
+          <div class="p-name">1B CodecHeader</div>
+          <div class="p-mini">Raw (0x00) / Flate (0x01)</div>
+        </div>
+        <div class="pipe-node upgrade-node" data-stage="4">
+          <div class="p-ico">🌳</div>
+          <div class="p-tag">Bước 5 · MRK</div>
+          <div class="p-name">Merkle Verify</div>
+          <div class="p-mini">SHA-256 lá 32 KiB</div>
+        </div>
+      </div>
+
+      <div class="inspector-panel">
+        <div>
+          <div class="kicker" id="inspKicker">Bước 1 · Thương lượng PAKE</div>
+          <h3 id="inspTitle" style="font-size: 21px; color: var(--croc-deep); margin: 4px 0 8px;">Tự động bật tính năng chỉ khi cả 2 bên cùng hỗ trợ</h3>
+          <p id="inspDesc" style="font-size: 14.5px; color: var(--muted); line-height: 1.5;">Mỗi nâng cấp có 1 PAKE Feature Flag độc lập. Nếu đối tác là bản <code>croc-base</code> cũ, hệ thống tự quay về khung truyền mặc định của v11.6.6 — không cần cấu hình tay.</p>
+        </div>
+        <div class="box tint" style="box-shadow: none;">
+          <div class="box-title">Thông số Giao ước</div>
+          <div style="font-size: 13.5px; line-height: 1.65;">
+            <div><strong>Cờ CLI:</strong> <span id="inspCli"><code>--adaptive-compress</code> · <code>--sched</code> · <code>--merkle-resume</code></span></div>
+            <div><strong>Feature Flag:</strong> <span id="inspFlag"><code>*-v1</code> qua <code>TypePAKE</code></span></div>
+            <div><strong>Telemetry JSONL:</strong> <span id="inspMetric"><code>--metrics-out &lt;file.jsonl&gt;</code></span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Click vào từng bước trên đường ống hoặc đổi chế độ Peer ở góc trên phải</span><span>Slide 3 / 13</span></div>
+    </section>
+
+    <!-- ==================== SLIDE 4: CMP SOLUTION (INTERACTIVE SIMULATOR) ==================== -->
+    <section class="slide" data-title="CMP (1/4) — Giải pháp & Mô phỏng Trực tiếp" data-note="Bấm thử 3 nút kịch bản bên phải khi trình bày: nhìn 1 lượt là hiểu ngay Entropy Gate, Compression Gate và AdaptiveController hoạt động ra sao mà không cần đọc nhiều chữ.">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker">Cải tiến 1 · CMP (Nguyễn Tiến Nam)</div>
+            <h2>Nén Thích ứng theo Chunk <code>32 KiB</code> — Chỗ sửa &amp; Cơ chế 3 Tầng</h2>
+          </div>
+        </div>
+        <span class="pill">Opt-in <code>--adaptive-compress</code> · <code>0 allocs/op</code></span>
+      </div>
+
+      <div class="cmp-sol-grid">
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="box sun">
+            <div class="box-title">🎯 Tại sao quan trọng trong thực tế?</div>
+            <p style="font-size: 13.8px; line-height: 1.45; font-weight: 600;">Gửi thư mục dự án, log kèm <code>.zip</code>/ảnh/backup qua WAN/VPN/Relay là tình huống phổ biến nhất — nén đúng từng chunk giúp <strong>giảm băng thông</strong> mà <strong>không đốt CPU vô ích</strong>.</p>
+          </div>
+
+          <div class="box" style="flex: 1;">
+            <div class="box-title">🔧 Thêm mới &amp; Sửa đổi ở đâu?</div>
+            <div class="file-chips">
+              <span class="f-chip add">+ entropy.go</span>
+              <span class="f-chip add">+ adaptive.go</span>
+              <span class="f-chip add">+ controller.go</span>
+              <span class="f-chip add">+ level_pool.go</span>
+              <span class="f-chip mod">✎ croc.go (sendData/receiveData)</span>
+            </div>
+            <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.2px; font-weight: 600; margin-top: 4px;">
+              <li><strong>Thay thế:</strong> Bỏ quyết định nén 1 lần theo file khi 2 bên hỗ trợ <code>adaptive-chunk-compress-v1</code>.</li>
+              <li><strong>Khung frame mới:</strong> <code>[1B CodecHeader][8B Offset LE][Payload]</code> (<code>0x00</code> Raw · <code>0x01</code> Flate).</li>
+              <li><strong>Tối ưu hot path:</strong> 3 <code>sync.Pool</code> tái sử dụng buffer, <code>EntropyEstimate</code> chỉ <code>5.93 µs/chunk</code>.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Live Interactive Simulator -->
+        <div class="box tint">
+          <div class="box-title">⚡ Mô phỏng Trực tiếp Đường đi 1 Chunk <code>32 KiB</code></div>
+          <div class="sim-tabs">
+            <button class="sim-btn active" data-sim="wan-text">📄 Text + WAN chậm</button>
+            <button class="sim-btn" data-sim="zip">🗜️ ZIP / Random</button>
+            <button class="sim-btn" data-sim="lan-text">🚀 Text + LAN nhanh</button>
+          </div>
+
+          <div class="sim-stage">
+            <div class="sim-gates">
+              <div class="gate active-go" id="g1">
+                <div class="g-k">Tầng 1 · Entropy</div>
+                <div class="g-v" id="g1v">5.21 bits/B</div>
+                <div class="g-d" id="g1d">≤ 7.5 → Cho nén</div>
+              </div>
+              <div class="gate active-sky" id="g2">
+                <div class="g-k">Tầng 2 · Controller</div>
+                <div class="g-v" id="g2v">Default (-1)</div>
+                <div class="g-d" id="g2d">cpuRatio &lt; 0.15 (Mạng nghẽn)</div>
+              </div>
+              <div class="gate active-go" id="g3">
+                <div class="g-k">Tầng 3 · Saving Gate</div>
+                <div class="g-v" id="g3v">Giảm 43% ✓</div>
+                <div class="g-d" id="g3d">Lợi ≥ 4% → Gửi Flate</div>
+              </div>
+            </div>
+
+            <div class="sim-output">
+              <span id="simOutLeft">Đầu ra khung tin: [0x01 CodecFlate] + 18.7 KiB</span>
+              <span id="simOutRight" style="color: var(--sun);">→ Tăng Throughput WAN!</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Cải tiến 1 · Bấm 3 nút kịch bản phía trên để minh họa trực tiếp khi thuyết trình</span><span>Slide 4 / 13</span></div>
+    </section>
+
+    <!-- ==================== SLIDE 5: CMP RESULTS 1 (COMBINED) ==================== -->
+    <section class="slide" data-title="CMP (2/4) — Tổng hợp 6 Đường (1 → 1,000 MiB)" data-note="Câu nói 1 dòng giải thích môi trường: 'Để đo sát đường truyền Internet thay vì mạng nội bộ vô hạn băng thông, nhóm dùng công cụ tc netem của Linux giới hạn đường truyền xuống 80 Mbps và độ trễ 10 ms.'">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker sky">Cải tiến 1 · CMP — Kết quả 1/2</div>
+            <h2>Tổng hợp 6 Đường (<code>1 → 1,000 MiB</code>): Throughput &amp; CPU Receiver</h2>
+          </div>
+        </div>
+        <span class="pill sky">🌐 Giả lập WAN: Linux <code>tc netem 80 Mbps / 10 ms</code> · <code>n=20</code></span>
+      </div>
+
+      <div class="grid-2">
+        <div class="chart-card" data-zoom="./nam/assets/cmp_throughput_combined.png">
+          <img src="./nam/assets/cmp_throughput_combined.png" alt="Mean Throughput Combined">
+          <div class="chart-cap">Mean Throughput (MiB/s) — Click để phóng to</div>
+        </div>
+        <div class="chart-card" data-zoom="./nam/assets/cmp_cpu_combined.png">
+          <img src="./nam/assets/cmp_cpu_combined.png" alt="Mean CPU Receiver Combined">
+          <div class="chart-cap">Mean CPU Receiver (giây, thấp hơn = tốt hơn) — Click để phóng to</div>
+        </div>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi">
+          <div>
+            <div class="k-lbl">TEXT · 1000 MiB</div>
+            <div class="k-sub">13.95 → 16.19 MiB/s (-9.95s)</div>
+          </div>
+          <div class="k-val" style="color: #1f6fd6;">+16.1%</div>
+        </div>
+        <div class="kpi">
+          <div>
+            <div class="k-lbl">MIXED · 1000 MiB</div>
+            <div class="k-sub">Giảm mạnh nhất CPU Receiver (-5.3%)</div>
+          </div>
+          <div class="k-val" style="color: var(--coral);">+8.3%</div>
+        </div>
+        <div class="kpi">
+          <div>
+            <div class="k-lbl">ZIP · 1000 MiB</div>
+            <div class="k-sub">Skip nén sạch, không đốt CPU thừa</div>
+          </div>
+          <div class="k-val" style="color: var(--croc-dark);">+0.1%</div>
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>960/960 lượt đạt 100% SHA-256 · Cô lập --sched static (Run 46418451402)</span><span>Slide 5 / 13</span></div>
+    </section>
+
+    <!-- ==================== SLIDE 6: CMP RESULTS 2 (INTERACTIVE SWITCHER + 3 INSIGHTS) ==================== -->
+    <section class="slide" data-title="CMP (3/4) — Tách riêng 3 Loại & 3 Nhận xét" data-note="Dùng 3 nút chuyển chế độ xem ngay trên đầu biểu đồ để phóng to riêng Throughput hoặc CPU Receiver khi phân tích, kèm đúng 3 gạch đầu dòng ngắn gọn.">
+      <div class="slide-head" style="margin-bottom: 10px; padding-bottom: 8px;">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker sky">Cải tiến 1 · CMP — Kết quả 2/2</div>
+            <h2>Phân tách Từng loại dữ liệu &amp; 3 Nhận xét Trọng tâm</h2>
+          </div>
+        </div>
+        <div class="view-bar" style="margin: 0;">
+          <button class="toggle-btn active" data-view="both">⊞ Cả 2 biểu đồ</button>
+          <button class="toggle-btn" data-view="tp">📈 Phóng to Throughput</button>
+          <button class="toggle-btn sky" data-view="cpu">💻 Phóng to CPU Recv</button>
+        </div>
+      </div>
+
+      <div class="view-pane active" id="view-both" style="flex: 0 0 280px;">
+        <div class="chart-card" style="flex: 1;" data-zoom="./nam/assets/cmp_throughput_scaling.png">
+          <img src="./nam/assets/cmp_throughput_scaling.png" alt="Throughput Scaling">
+        </div>
+        <div class="chart-card" style="flex: 1;" data-zoom="./nam/assets/cmp_cpu_scaling.png">
+          <img src="./nam/assets/cmp_cpu_scaling.png" alt="CPU Receiver Scaling">
+        </div>
+      </div>
+
+      <div class="view-pane" id="view-tp" style="flex: 0 0 280px;">
+        <div class="chart-card" style="flex: 1;" data-zoom="./nam/assets/cmp_throughput_scaling.png">
+          <img src="./nam/assets/cmp_throughput_scaling.png" alt="Throughput Scaling Large">
+        </div>
+      </div>
+
+      <div class="view-pane" id="view-cpu" style="flex: 0 0 280px;">
+        <div class="chart-card" style="flex: 1;" data-zoom="./nam/assets/cmp_cpu_scaling.png">
+          <img src="./nam/assets/cmp_cpu_scaling.png" alt="CPU Receiver Scaling Large">
+        </div>
+      </div>
+
+      <table class="mini-tbl" style="margin-top: 10px;">
+        <thead>
+          <tr>
+            <th>Tập dữ liệu</th>
+            <th>Biên độ <code>32 → 1000 MiB</code></th>
+            <th>Mean TP <code>1000M</code></th>
+            <th>Thời gian <code>1000M</code></th>
+            <th>Điểm nổi bật</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Text</strong></td>
+            <td><code>+13.4% → +16.5%</code></td>
+            <td><code>13.95 → 16.19 MiB/s</code></td>
+            <td><code>71.71s → 61.76s</code></td>
+            <td><strong>+16.1% TP · -3.3% CPU Recv</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Mixed (50/50)</strong></td>
+            <td><code>+4.3% → +13.1%</code> (đỉnh <code>100M</code>)</td>
+            <td><code>11.32 → 12.26 MiB/s</code></td>
+            <td><code>88.35s → 81.60s</code></td>
+            <td><strong>+8.3% TP · -5.3% CPU Recv</strong></td>
+          </tr>
+          <tr>
+            <td><strong>ZIP</strong></td>
+            <td><code>-4.2% → +0.6%</code></td>
+            <td><code>9.44 → 9.45 MiB/s</code></td>
+            <td><code>105.94s → 105.82s</code></td>
+            <td><strong>+0.1% TP</strong> (bảo toàn hiệu năng)</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="insight-3">
+        <div class="ins-card">
+          <strong>1. Xu hướng tương đồng cao</strong>
+          Từ <code>32 MiB</code> trở lên, <code>croc-upgraded</code> tách đều khỏi <code>base</code> trên cả 4 đồ thị với dải <code>95% CI</code> hẹp.
+        </div>
+        <div class="ins-card">
+          <strong>2. Rõ nhất ở <code>Text</code> &amp; từ <code>≥ 32 MiB</code></strong>
+          Đỉnh <code>%</code> của <code>Mixed</code> ở <code>100–200M</code> (<code>+13.1%</code>); tốc độ &amp; thời gian tiết kiệm đạt cực đại ở <code>800–1000M</code> (<code>9.95s</code>).
+        </div>
+        <div class="ins-card">
+          <strong>3. Vì sao 2 vùng còn lại ít chênh</strong>
+          <code>ZIP</code> bão hòa entropy nên skip nén; <code>Mixed</code> có 50% byte ngẫu nhiên (đoạn <code>1–10M</code> bị PAKE lấn át).
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Bấm nút chuyển góc trên phải để phóng to riêng từng đồ thị 3-panel</span><span>Slide 6 / 13</span></div>
+    </section>
+
+    <!-- ==================== SLIDE 7: CMP TRADE-OFF & VERDICT ==================== -->
+    <section class="slide" data-title="CMP (4/4) — Trade-off & Kết luận" data-note="Nhấn mạnh tỉ suất ROI 6.1x - 6.7x: mượn chưa tới 3% CPU rỗi của Sender trên phiên WAN 62-88 giây để rút ngắn gần 10 giây thời gian truyền.">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker coral">Cải tiến 1 · CMP — Đánh đổi &amp; Kết luận</div>
+            <h2>Trade-off: Chi phí CPU Sender vs Lợi ích Thời gian Truyền</h2>
+          </div>
+        </div>
+        <span class="pill sun">🏆 ROI Thời gian: <code>6.1×</code> (Text) · <code>6.7×</code> (Mixed)</span>
+      </div>
+
+      <div class="chart-card" style="flex: 0 0 375px;" data-zoom="./nam/assets/cmp_tradeoff.png">
+        <img src="./nam/assets/cmp_tradeoff.png" alt="Phân tích Trade-off CMP">
+      </div>
+
+      <div class="grid-2" style="margin-top: 12px;">
+        <div class="box sun" style="padding: 12px 16px; gap: 6px;">
+          <div class="box-title">⚖️ Trade-off ngắn gọn</div>
+          <div style="font-size: 13.3px; font-weight: 600; line-height: 1.42;">
+            • <strong>Đánh đổi gì:</strong> <code>+1.01–1.64s</code> CPU Sender tại <code>1000M</code> WAN (+<code>1B/chunk</code>); trên Localhost không nghẽn, Text chậm <code>-6.0%</code> (<code>+0.08s</code>).<br>
+            • <strong>Vì sao xứng đáng:</strong> Dùng <code>&lt; 3%</code> CPU rỗi chờ TCP để tiết kiệm <strong><code>6.75–9.95s</code></strong> truyền thật (<strong>ROI <code>6.1×–6.7×</code></strong>); tắt được trên LAN qua opt-in.
+          </div>
+        </div>
+
+        <div class="box tint" style="padding: 12px 16px; gap: 6px;">
+          <div class="box-title">✅ Kết luận Cải tiến 1 (<code>CMP</code>)</div>
+          <div style="font-size: 13.6px; font-weight: 600; line-height: 1.45;">
+            Nén thích ứng <code>32 KiB</code> loại bỏ điểm mù nén cả file: tăng tới <strong><code>+16.1%</code> Throughput</strong>, giảm <strong><code>3.3%–5.3%</code> CPU Receiver</strong> trên WAN, bảo toàn <strong><code>+0.1%</code></strong> trên ZIP và tương thích ngược hoàn toàn <code>croc-base</code>.
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot"><span>Chuẩn mẫu hoàn chỉnh cho Cải tiến 1 — Cải tiến 2 &amp; 3 sẽ áp dụng cùng phong cách này</span><span>Slide 7 / 13</span></div>
+    </section>
+
+    <!-- ==================== SLIDES 8-13: STRUCTURED TEMPLATES FOR SCH / MRK / INT ==================== -->
+    <section class="slide" data-title="SCH (1/2) — Giải pháp [Khung chờ]" data-note="Khung Slide 8 cho Cải tiến 2 (Lê Bá Sơn): sẽ xây mô phỏng trực quan 4 làn TCP Work-Stealing tương tự Slide 4.">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker muted">Cải tiến 2 · SCH (Lê Bá Sơn) — Khung mẫu</div>
+            <h2>Lập lịch Chunk Động &amp; Work-Stealing đa luồng TCP</h2>
+          </div>
+        </div>
+        <span class="pill draft">Khung chờ — Học theo mẫu Slide 4</span>
+      </div>
+      <div class="box placeholder" style="flex: 1;">
+        <div style="font-size: 38px; margin-bottom: 8px;">⚡</div>
+        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 8 — Mô phỏng 4 Luồng TCP &amp; Vị trí sửa đổi <code>SCH</code></h3>
+        <p style="max-width: 680px; color: var(--muted); font-size: 14.5px;">Sẽ triển khai mô phỏng tương tác <code>Static vs Dynamic Work-Stealing</code> + bản đồ code (<code>stream_metrics.go</code>, <code>chunk_scheduler.go</code>, idempotent bitmap ở <code>croc.go</code>).</p>
+      </div>
+      <div class="slide-foot"><span>Cải tiến 2 · Sẽ hoàn thiện đồng bộ sau khi duyệt phong cách mới</span><span>Slide 8 / 13</span></div>
+    </section>
+
+    <section class="slide" data-title="SCH (2/2) — Kết quả & Trade-off [Khung chờ]" data-note="Khung Slide 9 cho Sơn: biểu đồ sch.png, streams-32k.png, streams-512k.png (-32.47% ở 32 KiB/s) + 3 nhận xét + Trade-off.">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker muted">Cải tiến 2 · SCH (Lê Bá Sơn) — Kết quả &amp; Trade-off</div>
+            <h2>Hiệu quả Work-Stealing khi 1 Luồng TCP bị Bóp băng thông</h2>
+          </div>
+        </div>
+        <span class="pill draft">Khung chờ — Học theo mẫu Slide 6 &amp; 7</span>
+      </div>
+      <div class="box placeholder" style="flex: 1;">
+        <div style="font-size: 38px; margin-bottom: 8px;">📊</div>
+        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 9 — Biểu đồ <code>sch.png</code> &amp; <code>streams-32k/512k.png</code></h3>
+        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Chèn view switcher cho đồ thị từng worker · KPI nổi bật <strong><code>-32.47%</code> thời gian ở 32 KiB/s</strong> · 3 gạch nhận xét &amp; Trade-off gửi trùng chunk steal.</p>
+      </div>
+      <div class="slide-foot"><span>Cải tiến 2 · Chờ ghép biểu đồ SCH-06</span><span>Slide 9 / 13</span></div>
+    </section>
+
+    <section class="slide" data-title="MRK (1/2) — Giải pháp [Khung chờ]" data-note="Khung Slide 10 cho Cải tiến 3 (Lương Hiển Long): mô phỏng tương tác cây Merkle 32 KiB phát hiện đúng 3 lá hỏng.">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker muted">Cải tiến 3 · MRK (Lương Hiển Long) — Khung mẫu</div>
+            <h2>Cây Merkle <code>SHA-256</code> &amp; Truyền lại Chọn lọc Chunk hỏng</h2>
+          </div>
+        </div>
+        <span class="pill draft">Khung chờ — Học theo mẫu Slide 4</span>
+      </div>
+      <div class="box placeholder" style="flex: 1;">
+        <div style="font-size: 38px; margin-bottom: 8px;">🌳</div>
+        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 10 — Mô phỏng Cây Merkle <code>32 KiB</code> &amp; Sửa Chọn lọc</h3>
+        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Sẽ có nút bấm giả lập làm hỏng chunk trên cây Merkle để thấy nhánh hash đổi màu và gọi <code>TypeChunkRepairRequest → SCH.ReenqueueRanges</code>.</p>
+      </div>
+      <div class="slide-foot"><span>Cải tiến 3 · Sẽ hoàn thiện đồng bộ sau khi duyệt phong cách mới</span><span>Slide 10 / 13</span></div>
+    </section>
+
+    <section class="slide" data-title="MRK (2/2) — Kết quả & Trade-off [Khung chờ]" data-note="Khung Slide 11 cho Long: biểu đồ mrk.png (149% / 2 vòng -> 48-50% / 1 vòng, tiết kiệm ~800 MiB) + Trade-off +0.28s khi 0 chunk hỏng.">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker muted">Cải tiến 3 · MRK (Lương Hiển Long) — Kết quả &amp; Trade-off</div>
+            <h2>Tiết kiệm ~800 MiB Lưu lượng Truyền lại khi Hỏng Chunk</h2>
+          </div>
+        </div>
+        <span class="pill draft">Khung chờ — Học theo mẫu Slide 6 &amp; 7</span>
+      </div>
+      <div class="box placeholder" style="flex: 1;">
+        <div style="font-size: 38px; margin-bottom: 8px;">🛡️</div>
+        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 11 — Biểu đồ <code>mrk.png</code> &amp; Phân tích Trade-off</h3>
+        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">So sánh <code>148.6–149.3% (2 vòng) → 47.7–49.9% (1 vòng)</code> · Nhanh hơn <strong>26–29%</strong> · Trade-off chi phí băm <code>+0.28s</code> khi 0 chunk hỏng.</p>
+      </div>
+      <div class="slide-foot"><span>Cải tiến 3 · Chờ ghép biểu đồ MRK-06</span><span>Slide 11 / 13</span></div>
+    </section>
+
+    <section class="slide" data-title="Kiểm chứng Tích hợp & Demo CLI" data-note="Khung Slide 12 cho Đức (INT-04): 4 integration tests và 3 lệnh chạy demo trực tiếp.">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker muted">Tích hợp &amp; Demo · INT (Lê Thành Đức)</div>
+            <h2>Kiểm chứng Toàn hệ thống &amp; 3 Kịch bản Demo Trực tiếp</h2>
+          </div>
+        </div>
+        <span class="pill draft">Khung chờ — INT-04 &amp; Live Demo</span>
+      </div>
+      <div class="box placeholder" style="flex: 1;">
+        <div style="font-size: 38px; margin-bottom: 8px;">🧪</div>
+        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 12 — Ma trận <code>TestUpgrade*</code> (<code>New↔Base</code>, <code>-race</code>) &amp; Terminal Demo</h3>
+        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Tóm tắt 4 test tích hợp xanh 100% và 3 câu lệnh copy-paste chạy demo trực tiếp cho <code>CMP</code>, <code>SCH</code>, <code>MRK</code>.</p>
+      </div>
+      <div class="slide-foot"><span>Croc_Team-2 · Kiểm thử tích hợp</span><span>Slide 12 / 13</span></div>
+    </section>
+
+    <section class="slide" data-title="Tổng kết 3 Cải tiến & Q&A" data-note="Slide kết: 1 bảng tổng kết siêu gọn + Hạn chế & Hướng phát triển + Cảm ơn.">
+      <div class="slide-head">
+        <div class="head-left">
+          <img class="head-logo" src="../croc-main/web/public/branding/croc-logo-256.png" alt="croc">
+          <div>
+            <div class="kicker muted">Tổng kết Đồ án · Croc_Team-2</div>
+            <h2>Tổng hợp Hiệu quả, Hạn chế &amp; Hướng Phát triển</h2>
+          </div>
+        </div>
+        <span class="pill draft">Khung chờ — Tổng kết &amp; Q&amp;A</span>
+      </div>
+      <div class="box placeholder" style="flex: 1;">
+        <div style="font-size: 38px; margin-bottom: 8px;">🐊</div>
+        <h3 style="color: var(--croc-deep); margin-bottom: 8px;">Slide 13 — Bảng 3 Cải tiến · Hạn chế · Q&amp;A</h3>
+        <p style="max-width: 700px; color: var(--muted); font-size: 14.5px;">Sẽ chốt 1 bảng đối chiếu 3 cải tiến (<em>Thắng ở đâu · Bao nhiêu · Trade-off</em>) + hướng mở rộng (<code>zstd</code>, RTT-aware work-steal, cache cây Merkle).</p>
+      </div>
+      <div class="slide-foot"><span>Cảm ơn thầy và hội đồng đã lắng nghe!</span><span>Slide 13 / 13</span></div>
+    </section>
+
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+</div>
+
+<div class="notes-drawer" id="notesDrawer">
+  <div class="notes-label">🎙️ Lời dẫn gợi ý (Nhấn N để ẩn/hiện)</div>
+  <div id="notesText"></div>
+</div>
+
+<div class="overview" id="overview">
+  <div class="overview-grid" id="overviewGrid"></div>
+</div>
+
+<div class="lightbox" id="lightbox">
+  <img id="lightboxImg" src="" alt="Zoom">
+</div>
+
+<script>
+(() => {
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  const stage = document.getElementById("stage");
+  const counter = document.getElementById("slideCounter");
+  const progressBar = document.getElementById("progressBar");
+  const notesDrawer = document.getElementById("notesDrawer");
+  const notesText = document.getElementById("notesText");
+  const overview = document.getElementById("overview");
+  const overviewGrid = document.getElementById("overviewGrid");
+  const lightbox = document.getElementById("lightbox");
+  const lightboxImg = document.getElementById("lightboxImg");
+  const btnNotes = document.getElementById("btnNotes");
+  const btnGrid = document.getElementById("btnGrid");
+
+  let idx = 0;
+
+  function scaleStage() {
+    const s = Math.min((window.innerWidth - 34) / 1280, (window.innerHeight - 66) / 720, 1.35);
+    stage.style.transform = `scale(${Math.max(0.35, s)})`;
+  }
+
+  function buildOverview() {
+    overviewGrid.innerHTML = "";
+    slides.forEach((sl, i) => {
+      const card = document.createElement("div");
+      card.className = "ov-item" + (i === idx ? " current" : "");
+      card.innerHTML = `<div class="ov-n">Slide ${String(i + 1).padStart(2, "0")}</div><div class="ov-t">${sl.dataset.title || ""}</div>`;
+      card.addEventListener("click", () => {
+        showSlide(i);
+        overview.classList.remove("open");
+        btnGrid.classList.remove("active");
+      });
+      overviewGrid.appendChild(card);
+    });
+  }
+
+  function showSlide(nextIdx) {
+    idx = (nextIdx + slides.length) % slides.length;
+    slides.forEach((s, i) => s.classList.toggle("active", i === idx));
+    counter.textContent = `${String(idx + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
+    progressBar.style.width = `${((idx + 1) / slides.length) * 100}%`;
+    notesText.textContent = slides[idx].dataset.note || "";
+    if (overview.classList.contains("open")) buildOverview();
+  }
+
+  document.getElementById("btnPrev").addEventListener("click", () => showSlide(idx - 1));
+  document.getElementById("btnNext").addEventListener("click", () => showSlide(idx + 1));
+  btnNotes.addEventListener("click", () => { notesDrawer.classList.toggle("open"); btnNotes.classList.toggle("active"); });
+  btnGrid.addEventListener("click", () => { overview.classList.toggle("open"); btnGrid.classList.toggle("active"); if (overview.classList.contains("open")) buildOverview(); });
+  document.getElementById("btnFull").addEventListener("click", () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+
+  /* Slide 1: Click 2-layer highlight */
+  const l7 = document.getElementById("l7Card");
+  const l4 = document.getElementById("l4Card");
+  l7.addEventListener("click", () => { l7.classList.add("lit"); l4.classList.remove("lit"); });
+  l4.addEventListener("click", () => { l4.classList.add("lit"); l7.classList.remove("lit"); });
+
+  /* Slide 2: Click pain cards */
+  const painCards = document.querySelectorAll(".pain-card");
+  const painFixText = document.getElementById("painFixText");
+  painCards.forEach((card) => {
+    card.addEventListener("click", () => {
+      painCards.forEach((c) => c.classList.remove("selected"));
+      card.classList.add("selected");
+      painFixText.textContent = card.dataset.fix;
+    });
+  });
+
+  /* Slide 3: Interactive pipeline inspector & Legacy mode toggle */
+  const stageInfo = [
+    { k: "Bước 1 · Thương lượng PAKE", t: "Tự động bật tính năng chỉ khi cả 2 bên cùng hỗ trợ", d: "Mỗi nâng cấp mang 1 PAKE Feature Flag độc lập. Gặp peer croc-base cũ, hệ thống tự fallback mượt mà về v11.6.6.", cli: "<code>--adaptive-compress</code> · <code>--sched</code> · <code>--merkle-resume</code>", flag: "<code>*-v1</code> qua <code>TypePAKE</code>", metric: "<code>--metrics-out &lt;file.jsonl&gt;</code>" },
+    { k: "Bước 2 · Bảo mật đường truyền", t: "Mã hóa xác thực đầu cuối AES-256-GCM", d: "Khóa phiên dẫn xuất từ SPAKE2. Mọi chunk đều gắn thẻ xác thực 128-bit trước khi đi qua Relay hay P2P.", cli: "Mặc định luôn bật", flag: "<code>TypePAKEConfirm</code>", metric: "Toàn vẹn lớp truyền tải" },
+    { k: "Bước 3 · SCH (Lập lịch động)", t: "Idempotent Receive chống ghi đúp khi Work-Stealing", d: "Khi luồng nhanh cướp chunk từ luồng chậm, bản sao đến sau bị lọc an toàn, không cộng đúp tiến độ hay ghi đè sai.", cli: "<code>--sched dynamic|static</code>", flag: "<code>dynamic-chunk-sched-v1</code>", metric: "<code>stream_stat</code> (EWMA, steals)" },
+    { k: "Bước 4 · CMP (Nén thích ứng)", t: "Đọc 1B CodecHeader để quyết định giải nén từng chunk", d: "0x00 (CodecRaw) bỏ qua bước giải nén để tiết kiệm CPU Receiver; 0x01 (CodecFlate) giải nén qua sync.Pool zero-alloc.", cli: "<code>--adaptive-compress</code>", flag: "<code>adaptive-chunk-compress-v1</code>", metric: "<code>chunk_compress</code> (entropy, level)" },
+    { k: "Bước 5 · MRK (Kiểm chứng Merkle)", t: "Xác thực SHA-256 từng lá 32 KiB & sửa chọn lọc", d: "Phát hiện sai lệch ngay cả 1 bit trên đĩa hay đường truyền, gửi TypeChunkRepairRequest qua SCH.ReenqueueRanges.", cli: "<code>--merkle-resume</code>", flag: "<code>merkle-chunk-resume-v1</code>", metric: "<code>merkle_verify</code> (corrupt, saved)" }
+  ];
+  const pipeNodes = document.querySelectorAll(".pipe-node");
+  const upgradeNodes = document.querySelectorAll(".upgrade-node");
+  const modeNew = document.getElementById("modeNew");
+  const modeBase = document.getElementById("modeBase");
+
+  function selectStage(s) {
+    pipeNodes.forEach((n, i) => n.classList.toggle("selected", i === s));
+    const info = stageInfo[s];
+    document.getElementById("inspKicker").textContent = info.k;
+    document.getElementById("inspTitle").textContent = info.t;
+    document.getElementById("inspDesc").textContent = info.d;
+    document.getElementById("inspCli").innerHTML = info.cli;
+    document.getElementById("inspFlag").innerHTML = info.flag;
+    document.getElementById("inspMetric").innerHTML = info.metric;
+  }
+  pipeNodes.forEach((n) => n.addEventListener("click", () => selectStage(Number(n.dataset.stage))));
+
+  modeNew.addEventListener("click", () => {
+    modeNew.classList.add("active"); modeBase.classList.remove("active");
+    upgradeNodes.forEach((n) => n.classList.remove("dimmed"));
+    selectStage(0);
+  });
+  modeBase.addEventListener("click", () => {
+    modeBase.classList.add("active"); modeNew.classList.remove("active");
+    upgradeNodes.forEach((n) => n.classList.add("dimmed"));
+    document.getElementById("inspKicker").textContent = "Chế độ tương thích ngược (Legacy Fallback)";
+    document.getElementById("inspTitle").textContent = "Gặp croc-base v11.6.6 → Tự động tắt 3 lớp nâng cấp";
+    document.getElementById("inspDesc").textContent = "Hai bên truyền nhận hoàn toàn bình thường theo giao thức cũ (đã xác minh qua TestUpgradeCompatWithCrocBase theo cả 2 chiều New↔Base).";
+  });
+
+  /* Slide 4: CMP Interactive Chunk Simulator */
+  const simData = {
+    "wan-text": {
+      g1c: "active-go", g1v: "5.21 bits/B", g1d: "≤ 7.5 → Cho phép nén",
+      g2c: "active-sky", g2v: "Default (-1)", g2d: "cpuRatio < 0.15 (Mạng nghẽn)",
+      g3c: "active-go", g3v: "Giảm 43% ✓", g3d: "Lợi ≥ 4% → Gửi Flate",
+      outL: "Khung gửi đi: [0x01 CodecFlate] + 18.7 KiB", outR: "→ Tăng +16.1% Throughput WAN!"
+    },
+    "zip": {
+      g1c: "active-skip", g1v: "7.98 bits/B", g1d: "> 7.5 → BỎ QUA NGAY!",
+      g2c: "", g2v: "Không gọi flate", g2d: "Tiết kiệm 100% CPU nén",
+      g3c: "active-skip", g3v: "Fast-path Raw", g3d: "Receiver ghi thẳng ra đĩa",
+      outL: "Khung gửi đi: [0x00 CodecRaw] + 32.0 KiB (Zero-copy)", outR: "→ Bảo toàn +0.1%, 0 lãng phí!"
+    },
+    "lan-text": {
+      g1c: "active-go", g1v: "5.21 bits/B", g1d: "≤ 7.5 → Cho phép nén",
+      g2c: "active-sky", g2v: "HuffmanOnly (-2)", g2d: "cpuRatio > 0.45 (CPU nghẽn)",
+      g3c: "active-go", g3v: "Nén siêu nhẹ ✓", g3d: "97% chunk giữ mức nhẹ nhất",
+      outL: "Khung gửi đi: [0x01 CodecFlate] mức -2 nhẹ CPU", outR: "→ Kìm overhead LAN tối đa!"
+    }
+  };
+  const simBtns = document.querySelectorAll(".sim-btn");
+  simBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      simBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const d = simData[btn.dataset.sim];
+      ["g1", "g2", "g3"].forEach((id) => {
+        const el = document.getElementById(id);
+        el.className = "gate " + d[id + "c"];
+        document.getElementById(id + "v").textContent = d[id + "v"];
+        document.getElementById(id + "d").textContent = d[id + "d"];
+      });
+      document.getElementById("simOutLeft").textContent = d.outL;
+      document.getElementById("simOutRight").textContent = d.outR;
+    });
+  });
+
+  /* Slide 6: Chart view switcher */
+  const viewBtns = document.querySelectorAll("[data-view]");
+  const viewPanes = document.querySelectorAll(".view-pane");
+  viewBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      viewBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      viewPanes.forEach((p) => p.classList.toggle("active", p.id === "view-" + btn.dataset.view));
+    });
+  });
+
+  /* Zoom Lightbox */
+  document.querySelectorAll(".chart-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      lightboxImg.src = card.dataset.zoom || card.querySelector("img")?.src || "";
+      lightbox.classList.add("open");
+    });
+  });
+  lightbox.addEventListener("click", () => lightbox.classList.remove("open"));
+
+  /* Keyboard */
+  window.addEventListener("keydown", (e) => {
+    if (lightbox.classList.contains("open")) {
+      if (e.key === "Escape") lightbox.classList.remove("open");
+      return;
+    }
+    if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") { e.preventDefault(); showSlide(idx + 1); }
+    else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); showSlide(idx - 1); }
+    else if (e.key.toLowerCase() === "n") btnNotes.click();
+    else if (e.key.toLowerCase() === "g") btnGrid.click();
+    else if (e.key.toLowerCase() === "f") document.getElementById("btnFull").click();
+    else if (e.key === "Escape") { overview.classList.remove("open"); btnGrid.classList.remove("active"); }
+  });
+
+  window.addEventListener("resize", scaleStage);
+  scaleStage();
+  showSlide(0);
+})();
+</script>
+</body>
+</html>

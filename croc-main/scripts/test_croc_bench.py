@@ -151,7 +151,7 @@ class ScalingTest(unittest.TestCase):
             except ImportError:
                 return
             outputs = plot_cmp_scaling.generate_all_charts(merged / "trials.csv", root / "plots")
-            self.assertEqual(len(outputs), 4)
+            self.assertEqual(len(outputs), 5)
             for png in outputs:
                 self.assertTrue(png.is_file())
                 self.assertGreater(png.stat().st_size, 5000)
